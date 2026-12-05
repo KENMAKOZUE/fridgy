@@ -26,6 +26,13 @@ export const Colors = {
     tabBar: "#FFFFFF",
     tabActive: "#168CE1",
     tabInactive: "#546871",
+    textMuted: "#546871",
+    success: "#1E8E4E",
+    successSurface: "#E6F6EC",
+    warning: "#B4610F",
+    warningSurface: "#FDF0E1",
+    danger: "#C2362B",
+    skeleton: "#E3EBF1",
   },
   dark: {
     text: "#ffffff",
@@ -45,6 +52,13 @@ export const Colors = {
     tabBar: "#2A2A2A",
     tabActive: "#168CE1",
     tabInactive: "#7C8488",
+    textMuted: "#B0B4BA",
+    success: "#5CCB8A",
+    successSurface: "#173A27",
+    warning: "#F0A65A",
+    warningSurface: "#3F2A14",
+    danger: "#FF7B70",
+    skeleton: "#33373B",
   },
 } as const;
 

@@ -11,3 +11,9 @@ export const API_URL =
 // Заглушка авторизации вместо сервера (src/api/auth.mock.ts).
 // Чтобы ходить в настоящий бэкенд, задайте EXPO_PUBLIC_MOCK_AUTH=false
 export const MOCK_AUTH = process.env.EXPO_PUBLIC_MOCK_AUTH !== 'false';
+
+// Язык рецептов от AI. Интерфейс приложения на русском, поэтому и рецепты на русском
+export const RECIPES_LANGUAGE = 'ru' as const;
+
+// Распознавание фото занимает до ~30 с, сервер ждёт OpenAI не дольше 50 с
+export const RECIPES_TIMEOUT_MS = 60_000;

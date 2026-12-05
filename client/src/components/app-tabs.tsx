@@ -29,7 +29,7 @@ export default function AppTabs() {
             <TabButton
               icon="home-outline"
               activeIcon="home"
-              forceFocused={pathname === "/scan"}
+              forceFocused={pathname === "/scan" || pathname.startsWith("/recipes")}
             >
               Главная
             </TabButton>
@@ -49,6 +49,13 @@ export default function AppTabs() {
 
           {/* Scan opens from the home screen, so it has no button of its own */}
           <TabTrigger name="scan" href="/scan" style={styles.hidden} />
+
+          {/* Photo -> recipes flow opens from the scan screen */}
+          <TabTrigger
+            name="recipes"
+            href="/recipes/preview"
+            style={styles.hidden}
+          />
 
           {/* Auth screens: routes must be declared as triggers, the tab bar is hidden on them */}
           <TabTrigger name="login" href="/login" style={styles.hidden} />

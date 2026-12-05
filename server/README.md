@@ -41,6 +41,10 @@ npm run migration:revert
 - `ANTHROPIC_API_KEY` empty → `MockAiService` returns fixed sample data, so the rest of the app can be built without a key.
 - `ANTHROPIC_API_KEY` set → `ClaudeAiService` calls Claude (`AI_MODEL`, default `claude-opus-5-5`) with structured outputs and the server-side refusal fallback.
 
+## Recipes from a photo (OpenAI)
+
+`RecipesModule` (`src/recipes/`): `POST /recipes/from-image` (multipart, field `image`, plus optional `language` = `en`|`ru`) and `POST /recipes/from-ingredients` (`{ ingredients: string[], language }`). It calls OpenAI through `OpenAiService` and needs `OPENAI_API_KEY`: the server won't start without it. Setup, env vars and how to point the app at the server are in the [root README](../README.md).
+
 ## Image storage
 
 Images are stored on disk in `server/uploads/` (`STORAGE_DIR`, git-ignored) and served at `GET /uploads/<key>`, e.g. `/uploads/scans/2026/10/13/<uuid>.jpg`. The database stores only the key (`scans.image_path`); build URLs with `StorageService.publicUrl(key)`.

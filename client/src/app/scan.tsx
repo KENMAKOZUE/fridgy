@@ -19,6 +19,7 @@ import * as ImagePicker from 'expo-image-picker';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import { useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
 import {
   useFonts,
   Manrope_400Regular,
@@ -47,6 +48,7 @@ const GALLERY_PERMISSION_TEXT =
 export default function ScanScreen() {
   const theme = useTheme();
   const scheme = useColorScheme();
+  const router = useRouter();
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
   const [cameraReady, setCameraReady] = useState(false);
@@ -111,12 +113,18 @@ export default function ScanScreen() {
       setImageUri(photo.uri);
       setCameraReady(false);
       setPhase('preview');
+      openPreview(photo.uri);
     } catch {
       setGalleryError('Не удалось выбрать фото. Попробуйте ещё раз.');
     } finally {
       pickerBusy.current = false;
       setIsPicking(false);
     }
+  };
+
+  // Preview -> Results -> Recipe detail (src/app/recipes)
+  const openPreview = (uri: string) => {
+    router.push({ pathname: '/recipes/preview', params: { uri } });
   };
 
   const openCamera = () => {
@@ -131,10 +139,11 @@ export default function ScanScreen() {
 
     setPhase('capturing');
     try {
-      // The photo isn't sent anywhere yet, recognition will be added later
       const photo = await cameraRef.current.takePictureAsync({ quality: 0.7 });
-      if (photo?.uri) setImageUri(photo.uri);
+      if (!photo?.uri) throw new Error('No photo returned');
+      setImageUri(photo.uri);
       setPhase('success');
+      openPreview(photo.uri);
     } catch {
       setPhase('camera');
       Alert.alert('Не удалось сделать снимок', 'Попробуйте ещё раз');

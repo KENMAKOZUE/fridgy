@@ -13,10 +13,12 @@ import { UsersModule } from './users/users.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { MailService } from './mail/mail.service.js';
 import { MailModule } from './mail/mail.module.js';
+import { validateEnv } from './config/env.validation.js';
+import { RecipesModule } from './recipes/recipes.module.js';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     TypeOrmModule.forRootAsync({
       useFactory: () => ({
         ...databaseOptions(),
@@ -31,6 +33,7 @@ import { MailModule } from './mail/mail.module.js';
     AiModule,
     AuthModule,
     MailModule,
+    RecipesModule,
   ],
   controllers: [AppController],
   providers: [AppService, MailService],
