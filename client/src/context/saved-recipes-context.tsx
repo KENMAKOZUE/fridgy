@@ -1,63 +1,87 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 
 import type { Recipe } from '@/api/recipes.types';
 import { useAuth } from '@/context/auth-context';
-import { loadSavedRecipes, storeSavedRecipes } from '@/lib/saved-storage';
+import { readUserList, writeUserList } from '@/lib/user-storage';
+
+export type SavedRecipe = Recipe & { savedAt: string };
 
 type SavedRecipesContextValue = {
-  saved: Recipe[];
+  saved: SavedRecipe[];
+  /** false, пока список читается с устройства */
+  loaded: boolean;
   isSaved: (id: string) => boolean;
-  toggleSaved: (recipe: Recipe) => void;
+  toggle: (recipe: Recipe) => void;
 };
 
 const SavedRecipesContext = createContext<SavedRecipesContextValue | null>(null);
 
+const STORAGE_NAME = 'saved_recipes';
+
+// Сохранённые рецепты хранятся на устройстве, отдельно для каждого пользователя
 export function SavedRecipesProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const userId = user ? String(user.id) : null;
-  // owner — чей список сейчас загружен, чтобы не показать и не записать чужой
-  const [state, setState] = useState<{ owner: string | null; list: Recipe[] }>({
-    owner: null,
-    list: [],
-  });
+  const userId = user?.id ?? null;
+  const [saved, setSaved] = useState<SavedRecipe[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  // Актуальный список и очередь записи: быстрые нажатия сохраняются по порядку
+  const savedRef = useRef<SavedRecipe[]>([]);
+  const writeQueue = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
-    if (!userId) return;
     let cancelled = false;
-    loadSavedRecipes(userId)
-      .catch((error) => {
-        console.warn('Не удалось прочитать сохранённые рецепты:', error);
-        return [];
-      })
-      .then((list) => {
-        if (!cancelled) setState({ owner: userId, list });
-      });
+    savedRef.current = [];
+    setSaved([]);
+    setLoaded(false);
+    if (!userId) return;
+
+    readUserList<SavedRecipe>(STORAGE_NAME, userId).then((list) => {
+      if (cancelled) return;
+      savedRef.current = list;
+      setSaved(list);
+      setLoaded(true);
+    });
     return () => {
       cancelled = true;
     };
   }, [userId]);
 
-  const ready = userId !== null && state.owner === userId;
-  const saved = ready ? state.list : [];
+  const isSaved = useCallback((id: string) => saved.some((item) => item.id === id), [saved]);
 
-  const isSaved = (id: string) => saved.some((item) => item.id === id);
+  const toggle = useCallback(
+    (recipe: Recipe) => {
+      if (!userId) return;
+      const current = savedRef.current;
+      const next = current.some((item) => item.id === recipe.id)
+        ? current.filter((item) => item.id !== recipe.id)
+        : [{ ...recipe, savedAt: new Date().toISOString() }, ...current];
 
-  const toggleSaved = (recipe: Recipe) => {
-    if (!ready) return;
-    const list = isSaved(recipe.id)
-      ? saved.filter((item) => item.id !== recipe.id)
-      : [recipe, ...saved];
-    setState({ owner: userId, list });
-    storeSavedRecipes(userId, list).catch((error) =>
-      console.warn('Не удалось сохранить рецепт:', error),
-    );
-  };
-
-  return (
-    <SavedRecipesContext.Provider value={{ saved, isSaved, toggleSaved }}>
-      {children}
-    </SavedRecipesContext.Provider>
+      savedRef.current = next;
+      setSaved(next);
+      writeQueue.current = writeQueue.current
+        .then(() => writeUserList(STORAGE_NAME, userId, next))
+        .catch((error) => {
+          if (__DEV__) console.warn('Could not save recipes:', error);
+        });
+    },
+    [userId]
   );
+
+  const value = useMemo(
+    () => ({ saved, loaded, isSaved, toggle }),
+    [saved, loaded, isSaved, toggle]
+  );
+
+  return <SavedRecipesContext.Provider value={value}>{children}</SavedRecipesContext.Provider>;
 }
 
 export function useSavedRecipes() {

@@ -35,7 +35,7 @@ export default function AppTabs() {
             </TabButton>
           </TabTrigger>
 
-          <TabTrigger name="explore" href="/explore" asChild>
+          <TabTrigger name="saved" href="/saved" asChild>
             <TabButton icon="heart-outline" activeIcon="heart">
               Сохранённое
             </TabButton>
@@ -47,7 +47,7 @@ export default function AppTabs() {
             </TabButton>
           </TabTrigger>
 
-          {/* Photo -> recipes flow opens from the home screen */}
+          {/* Photo -> recipes flow opens from the home (scanner) screen */}
           <TabTrigger
             name="recipes"
             href="/recipes/preview"

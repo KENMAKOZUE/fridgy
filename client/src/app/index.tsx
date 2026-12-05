@@ -2,15 +2,14 @@ import {
   View,
   Text,
   StyleSheet,
-  StatusBar,
   Image,
+  ScrollView,
   ImageBackground,
   Pressable,
   Alert,
   Linking,
   ActivityIndicator,
   Platform,
-  ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,8 +18,8 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
-import { useRef, useState } from 'react';
-import { useRouter } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
   useFonts,
   Manrope_400Regular,
@@ -29,8 +28,7 @@ import {
   Manrope_700Bold,
 } from '@expo-google-fonts/manrope';
 
-import { FilterChips } from '@/components/filter-chips';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { Recommendations } from '@/components/recommendations';
 import { useTheme } from '@/hooks/use-theme';
 
 // Reads an option of a config plugin from app.json, e.g. the expo-camera permission text
@@ -41,10 +39,12 @@ function getPluginOption(plugin: string, option: string): string | undefined {
   return Array.isArray(entry) ? entry[1]?.[option] : undefined;
 }
 
-const IDEAS = [
-  { emoji: '🍝', title: 'Паста с овощами', info: '15 мин · 420 ккал' },
-  { emoji: '🥗', title: 'Греческий салат', info: '20 мин · 380 ккал' },
-];
+function greeting(hour: number): string {
+  if (hour >= 5 && hour < 12) return 'Доброе утро';
+  if (hour >= 12 && hour < 18) return 'Добрый день';
+  if (hour >= 18 && hour < 23) return 'Добрый вечер';
+  return 'Доброй ночи';
+}
 
 type ScanPhase = 'idle' | 'camera' | 'capturing' | 'success' | 'preview';
 
@@ -53,9 +53,9 @@ const CAMERA_PERMISSION_TEXT =
 const GALLERY_PERMISSION_TEXT =
   getPluginOption('expo-image-picker', 'photosPermission') ?? 'Доступ к галерее нужен, чтобы выбрать фото';
 
+// Главная: приветствие, сканер продуктов и рекомендации на одном экране
 export default function HomeScreen() {
   const theme = useTheme();
-  const scheme = useColorScheme();
   const router = useRouter();
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
@@ -65,6 +65,19 @@ export default function HomeScreen() {
   const [isPicking, setIsPicking] = useState(false);
   const [galleryError, setGalleryError] = useState<string | null>(null);
   const pickerBusy = useRef(false);
+  const [torchOn, setTorchOn] = useState(false);
+
+  // Ушли с главной (другая вкладка, превью фото): выключаем фонарик и камеру,
+  // чтобы они не работали в фоне и не сажали батарею
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        setTorchOn(false);
+        setPhase((current) => (current === 'camera' || current === 'capturing' ? 'idle' : current));
+      },
+      []
+    )
+  );
 
   let [fontsLoaded] = useFonts({
     Manrope_400Regular,
@@ -138,8 +151,14 @@ export default function HomeScreen() {
 
   const openCamera = () => {
     setCameraReady(false);
+    // Каждый раз камера открывается с выключенным фонариком
+    setTorchOn(false);
     setPhase('camera');
   };
+
+  const cameraOpen = phase === 'camera' || phase === 'capturing';
+  // Фонарик работает только вместе с камерой (enableTorch у CameraView)
+  const torchActive = torchOn && cameraOpen;
 
   const takeScan = async () => {
     if (!cameraRef.current || !cameraReady) {
@@ -151,6 +170,7 @@ export default function HomeScreen() {
       const photo = await cameraRef.current.takePictureAsync({ quality: 0.7 });
       if (!photo?.uri) throw new Error('No photo returned');
       setImageUri(photo.uri);
+      setTorchOn(false);
       setPhase('success');
       openPreview(photo.uri);
     } catch {
@@ -159,17 +179,12 @@ export default function HomeScreen() {
     }
   };
 
-  const handleScan = async () => {
-    if (pickerBusy.current) return;
-    if (phase === 'camera') {
-      await takeScan();
-      return;
-    }
-
+  // Открывает камеру, при необходимости спрашивая разрешение. true, если камера открыта
+  const openCameraWithPermission = async (): Promise<boolean> => {
     // The simulator has no camera, expo-camera returns a generated photo there instead
     if (cameraPermission?.granted || !Device.isDevice) {
       openCamera();
-      return;
+      return true;
     }
 
     let granted = false;
@@ -179,12 +194,12 @@ export default function HomeScreen() {
       ({ granted, canAskAgain } = await requestCameraPermission());
     } catch (error) {
       Alert.alert('Не удалось открыть камеру', error instanceof Error ? error.message : undefined);
-      return;
+      return false;
     }
 
     if (granted) {
       openCamera();
-      return;
+      return true;
     }
 
     Alert.alert(
@@ -197,31 +212,66 @@ export default function HomeScreen() {
             { text: 'Открыть настройки', onPress: () => Linking.openSettings() },
           ]
     );
+    return false;
+  };
+
+  const handleScan = async () => {
+    if (pickerBusy.current) return;
+    if (phase === 'camera') {
+      await takeScan();
+      return;
+    }
+    await openCameraWithPermission();
+  };
+
+  // Фонарик подсвечивает полки при съёмке. Если камера ещё закрыта, сначала открываем её
+  const toggleTorch = async () => {
+    if (torchActive) {
+      setTorchOn(false);
+      return;
+    }
+    if (pickerBusy.current || phase === 'capturing') return;
+    if (!cameraOpen && !(await openCameraWithPermission())) return;
+    setTorchOn(true);
   };
 
   return (
     <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: theme.screen }]}>
-      <StatusBar
-        hidden={false}
-        barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'}
-      />
-      <ScrollView contentContainerStyle={styles.container}>
+      <ScrollView
+        contentContainerStyle={styles.container}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.header}>
           <Image style={styles.logo} source={require('@/assets/img/logo.png')} />
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Фонарик"
+            accessibilityLabel={torchActive ? 'Выключить фонарик' : 'Включить фонарик'}
+            accessibilityState={{ selected: torchActive, disabled: isPicking }}
+            disabled={isPicking}
+            onPress={toggleTorch}
+            hitSlop={6}
             style={({ pressed }) => [
               styles.flashlight,
-              { backgroundColor: theme.iconButton, borderColor: theme.iconButtonBorder },
+              torchActive
+                ? { backgroundColor: theme.accent, borderColor: theme.accent }
+                : { backgroundColor: theme.iconButton, borderColor: theme.iconButtonBorder },
               pressed && styles.pressed,
             ]}
           >
-            <Ionicons name="flashlight-outline" size={21} color={theme.icon} />
+            <Ionicons
+              name={torchActive ? 'flashlight' : 'flashlight-outline'}
+              size={21}
+              color={torchActive ? '#FFFFFF' : theme.icon}
+            />
           </Pressable>
         </View>
 
-        <Text style={[styles.heading, { color: theme.textPrimary }]}>Что приготовим сегодня?</Text>
+        <View style={styles.headerText}>
+          <Text style={[styles.greeting, { color: theme.textMuted }]}>
+            {greeting(new Date().getHours())}
+          </Text>
+          <Text style={[styles.heading, { color: theme.textPrimary }]}>Что приготовим сегодня?</Text>
+        </View>
 
         <View style={[styles.hint, { backgroundColor: theme.accentSurface }]}>
           <View style={styles.hintLabelRow}>
@@ -238,11 +288,12 @@ export default function HomeScreen() {
           source={imageUri ? { uri: imageUri } : require('@/assets/img/camera-bg.jpg')}
           resizeMode="cover"
         >
-          {(phase === 'camera' || phase === 'capturing') && (
+          {cameraOpen && (
             <CameraView
               ref={cameraRef}
               style={StyleSheet.absoluteFill}
               facing="back"
+              enableTorch={torchActive}
               onCameraReady={() => setCameraReady(true)}
             />
           )}
@@ -330,17 +381,8 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
-        <FilterChips />
-
-        <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>Быстрые идеи</Text>
-        <View style={styles.ideas}>
-          {IDEAS.map((idea) => (
-            <View key={idea.title} style={[styles.idea, { backgroundColor: theme.card }]}>
-              <Text>{idea.emoji}</Text>
-              <Text style={[styles.ideaTitle, { color: theme.textPrimary }]}>{idea.title}</Text>
-              <Text style={[styles.ideaDesc, { color: theme.textMuted }]}>{idea.info}</Text>
-            </View>
-          ))}
+        <View style={styles.recommendations}>
+          <Recommendations />
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -351,42 +393,11 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
   },
-  heading: {
-    marginTop: 16,
-    fontFamily: 'Manrope_700Bold',
-    fontSize: 24,
-    lineHeight: 30,
-  },
-  sectionTitle: {
-    marginTop: 24,
-    fontFamily: 'Manrope_600SemiBold',
-    fontSize: 16,
-  },
-  ideas: {
-    marginTop: 12,
-    flexDirection: 'row',
-    gap: 12,
-  },
-  idea: {
-    flex: 1,
-    padding: 12,
-    borderRadius: 20,
-  },
-  ideaTitle: {
-    marginTop: 12,
-    fontFamily: 'Manrope_600SemiBold',
-    fontSize: 13,
-  },
-  ideaDesc: {
-    marginTop: 8,
-    fontFamily: 'Manrope_400Regular',
-    fontSize: 11,
-  },
   container: {
     paddingHorizontal: 20,
     paddingTop: 10,
     // Keeps the content above the floating tab bar (66 tall, 12 from the bottom)
-    paddingBottom: 96,
+    paddingBottom: 110,
   },
   header: {
     flexDirection: 'row',
@@ -406,8 +417,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  headerText: {
+    marginTop: 20,
+    gap: 6,
+  },
+  greeting: {
+    fontFamily: 'Manrope_400Regular',
+    fontSize: 14,
+    lineHeight: 19,
+  },
+  heading: {
+    fontFamily: 'Manrope_700Bold',
+    fontSize: 26,
+    lineHeight: 32,
+  },
   hint: {
-    marginTop: 16,
+    marginTop: 20,
     padding: 18,
     gap: 9,
     borderRadius: 22,
@@ -429,6 +454,7 @@ const styles = StyleSheet.create({
   },
   viewfinder: {
     marginTop: 23,
+    // The screen scrolls now, so the viewfinder gets a fixed height instead of flex
     height: 300,
     borderRadius: 26,
     overflow: 'hidden',
@@ -499,6 +525,9 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope_500Medium',
     fontSize: 15,
     lineHeight: 20,
+  },
+  recommendations: {
+    marginTop: 32,
   },
   galleryError: {
     fontFamily: 'Manrope_400Regular',

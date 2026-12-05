@@ -16,6 +16,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useTheme } from '@/hooks/use-theme';
+
 type Props = {
   title?: string;
   /** Голубой блок «AI-помощник» с подсказкой под заголовком */
@@ -26,6 +28,7 @@ type Props = {
 };
 
 export function AuthLayout({ title, hint, children, bottom }: Props) {
+  const theme = useTheme();
   const [fontsLoaded] = useFonts({
     Manrope_400Regular,
     Manrope_600SemiBold,
@@ -35,7 +38,7 @@ export function AuthLayout({ title, hint, children, bottom }: Props) {
   if (!fontsLoaded) return null;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.screen }]}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -46,11 +49,11 @@ export function AuthLayout({ title, hint, children, bottom }: Props) {
           showsVerticalScrollIndicator={false}
         >
           <Image style={styles.logo} source={require('@/assets/img/logo.png')} />
-          {!!title && <Text style={styles.title}>{title}</Text>}
+          {!!title && <Text style={[styles.title, { color: theme.textPrimary }]}>{title}</Text>}
           {!!hint && (
-            <View style={styles.hint}>
-              <Text style={styles.hintLabel}>AI-помощник</Text>
-              <Text style={styles.hintText}>{hint}</Text>
+            <View style={[styles.hint, { backgroundColor: theme.accentSurface }]}>
+              <Text style={[styles.hintLabel, { color: theme.link }]}>AI-помощник</Text>
+              <Text style={[styles.hintText, { color: theme.textMuted }]}>{hint}</Text>
             </View>
           )}
           <View style={styles.content}>{children}</View>
@@ -63,7 +66,7 @@ export function AuthLayout({ title, hint, children, bottom }: Props) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  safeArea: { flex: 1, backgroundColor: '#F6FAFC' },
+  safeArea: { flex: 1 },
   scroll: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 24 },
   logo: { width: 65, height: 52, marginLeft: 4 },
   title: {
@@ -73,10 +76,8 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope_700Bold',
     fontSize: 28,
     lineHeight: 36,
-    color: '#192C38',
   },
   hint: {
-    backgroundColor: '#EAF7FD',
     borderRadius: 22,
     paddingHorizontal: 12,
     paddingVertical: 14,
@@ -86,13 +87,11 @@ const styles = StyleSheet.create({
   hintLabel: {
     fontFamily: 'Manrope_600SemiBold',
     fontSize: 12,
-    color: '#168CE1',
   },
   hintText: {
     fontFamily: 'Manrope_400Regular',
     fontSize: 13,
     lineHeight: 18,
-    color: '#546871',
   },
   content: { gap: 12 },
   bottom: { paddingHorizontal: 20, paddingBottom: 20, paddingTop: 8 },

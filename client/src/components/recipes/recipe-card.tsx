@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Difficulty, Recipe } from '@/api/recipes.types';
+import { SaveButton } from '@/components/recipes/save-button';
 import { useTheme } from '@/hooks/use-theme';
 
 export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
@@ -26,6 +27,7 @@ export function RecipeCard({ recipe, onPress }: { recipe: Recipe; onPress: () =>
     >
       <View style={styles.header}>
         <Text style={[styles.title, { color: theme.textPrimary }]}>{recipe.title}</Text>
+        <SaveButton recipe={recipe} size={21} />
         <Ionicons name="chevron-forward" size={20} color={theme.textMuted} />
       </View>
 

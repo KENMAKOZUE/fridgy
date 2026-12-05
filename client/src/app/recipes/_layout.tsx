@@ -5,7 +5,7 @@ import { Pressable } from 'react-native';
 import { useTheme } from '@/hooks/use-theme';
 
 // Stack сценария «фото -> рецепты»: Preview -> Results -> Recipe detail.
-// Открывается со сканера (главный экран) после съёмки или выбора фото
+// Открывается с главной (сканер) после съёмки или выбора фото
 export default function RecipesLayout() {
   const theme = useTheme();
   const router = useRouter();

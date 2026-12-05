@@ -9,9 +9,11 @@ import { AuthLayout } from '@/components/auth/auth-layout';
 import { FormError } from '@/components/auth/form-error';
 import { SocialButtons } from '@/components/auth/social-buttons';
 import { useAuth } from '@/context/auth-context';
+import { useTheme } from '@/hooks/use-theme';
 import { validateEmail } from '@/lib/validation';
 
 export default function LoginScreen() {
+  const theme = useTheme();
   const { signIn } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -66,7 +68,7 @@ export default function LoginScreen() {
         textContentType="password"
         onSubmitEditing={submit}
       />
-      <Link href="/forgot-password" style={styles.forgot}>
+      <Link href="/forgot-password" style={[styles.forgot, { color: theme.link }]}>
         Забыли пароль?
       </Link>
       <FormError message={formError} />
@@ -82,7 +84,6 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end',
     fontFamily: 'Manrope_600SemiBold',
     fontSize: 12,
-    color: '#168CE1',
     marginVertical: 4,
   },
 });
