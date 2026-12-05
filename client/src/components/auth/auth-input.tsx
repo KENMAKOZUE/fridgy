@@ -9,6 +9,9 @@ import {
   type TextInputProps,
 } from 'react-native';
 
+import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useTheme } from '@/hooks/use-theme';
+
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 type Props = TextInputProps & {
@@ -18,20 +21,26 @@ type Props = TextInputProps & {
   password?: boolean;
 };
 
-const ERROR = '#C8374D';
-
 export function AuthInput({ icon, error, password, style, ...props }: Props) {
+  const theme = useTheme();
+  const scheme = useColorScheme();
   const [hidden, setHidden] = useState(true);
-  const color = error ? ERROR : '#546871';
+  const color = error ? theme.error : theme.textMuted;
 
   return (
     <View style={styles.field}>
-      <View style={[styles.inputWrap, !!error && styles.inputWrapError]}>
+      <View
+        style={[
+          styles.inputWrap,
+          { backgroundColor: theme.card, borderColor: error ? theme.error : theme.inputBorder },
+        ]}
+      >
         <Ionicons name={icon} size={24} color={color} />
         <TextInput
           {...props}
-          style={[styles.input, style]}
-          placeholderTextColor="#546871"
+          style={[styles.input, { color: theme.textPrimary }, style]}
+          placeholderTextColor={theme.textMuted}
+          keyboardAppearance={scheme === 'dark' ? 'dark' : 'light'}
           secureTextEntry={password ? hidden : props.secureTextEntry}
           autoCapitalize={props.autoCapitalize ?? 'none'}
           autoCorrect={false}
@@ -46,7 +55,7 @@ export function AuthInput({ icon, error, password, style, ...props }: Props) {
           </Pressable>
         )}
       </View>
-      {!!error && <Text style={styles.error}>{error}</Text>}
+      {!!error && <Text style={[styles.error, { color: theme.error }]}>{error}</Text>}
     </View>
   );
 }
@@ -57,24 +66,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#7C8488',
     borderRadius: 16,
     paddingHorizontal: 14,
     height: 50,
   },
-  inputWrapError: { borderColor: ERROR },
   input: {
     flex: 1,
     height: '100%',
     fontFamily: 'Manrope_400Regular',
     fontSize: 13,
-    color: '#192C38',
   },
   error: {
     fontFamily: 'Manrope_400Regular',
     fontSize: 11,
-    color: ERROR,
   },
 });

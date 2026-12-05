@@ -71,7 +71,8 @@ export class ClaudeAiService extends AiService {
         betas: ['server-side-fallback-2026-07-01'],
         fallbacks: 'default',
         output_config: {
-          effort: 'medium',
+          // low: распознавание продуктов почти не выигрывает от долгих рассуждений, а ответ приходит заметно быстрее
+          effort: 'low',
           format: betaZodOutputFormat(schema),
         },
         system,

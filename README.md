@@ -26,8 +26,8 @@ The server **refuses to start** if `OPENAI_API_KEY` is missing (env is validated
 | Variable | Default | Notes |
 |---|---|---|
 | `OPENAI_API_KEY` | — | Required. Server only, never put it in the app |
-| `OPENAI_MODEL` | `gpt-5-mini` | Must accept images and support structured outputs |
-| `OPENAI_REASONING_EFFORT` | — | `minimal`/`low`/`medium`/`high`, reasoning models only. `low` keeps responses around 15–25 s |
+| `OPENAI_MODEL` | `gpt-6.1-terra` | Must accept images and support structured outputs. `gpt-6-luna` is ~10x cheaper |
+| `OPENAI_REASONING_EFFORT` | `low` | `none`/`minimal`/`low`/`medium`/`high`/`xhigh`/`max`, reasoning models only. gpt-6* has `none` (fastest) but no `minimal` |
 | `OPENAI_TIMEOUT_MS` | `50000` | Keep it below the app's 60 s timeout |
 | `PORT` | `3000` | |
 
