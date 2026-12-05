@@ -57,7 +57,7 @@ export default function RecipeResultsScreen() {
 
   if (!fontsLoaded) return null;
 
-  const goToScan = () => router.navigate('/scan');
+  const goToScan = () => router.navigate('/');
 
   const renderRecipes = () => {
     if (regenerate.isPending) {

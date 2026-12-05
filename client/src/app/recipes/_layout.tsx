@@ -5,7 +5,7 @@ import { Pressable } from 'react-native';
 import { useTheme } from '@/hooks/use-theme';
 
 // Stack сценария «фото -> рецепты»: Preview -> Results -> Recipe detail.
-// Открывается со сканера (/scan) после съёмки или выбора фото
+// Открывается со сканера (главный экран) после съёмки или выбора фото
 export default function RecipesLayout() {
   const theme = useTheme();
   const router = useRouter();
@@ -27,13 +27,13 @@ export default function RecipesLayout() {
         name="preview"
         options={{
           title: 'Фото',
-          // Первый экран стека: «назад» ведёт на сканер
+          // Первый экран стека: «назад» ведёт на главную
           headerLeft: () => (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Назад"
               hitSlop={10}
-              onPress={() => router.navigate('/scan')}
+              onPress={() => router.navigate('/')}
             >
               <Ionicons name="chevron-back" size={26} color={theme.textPrimary} />
             </Pressable>

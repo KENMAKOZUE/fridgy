@@ -40,7 +40,7 @@ export default function RecipePreviewScreen() {
           icon="image-outline"
           title="Фото не выбрано"
           actionLabel="Выбрать фото"
-          onAction={() => router.navigate('/scan')}
+          onAction={() => router.navigate('/')}
         />
       </View>
     );
@@ -71,7 +71,7 @@ export default function RecipePreviewScreen() {
 
         <Pressable
           accessibilityRole="button"
-          onPress={() => router.navigate('/scan')}
+          onPress={() => router.navigate('/')}
           style={({ pressed }) => [
             styles.action,
             styles.secondary,

@@ -6,20 +6,22 @@ import {
   Manrope_600SemiBold,
   Manrope_700Bold,
 } from '@expo-google-fonts/manrope';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { DIFFICULTY_LABELS } from '@/components/recipes/recipe-card';
 import { StateView } from '@/components/recipes/state-view';
 import { useRecipes } from '@/context/recipes-context';
+import { useSavedRecipes } from '@/context/saved-recipes-context';
 import { useTheme } from '@/hooks/use-theme';
 
 export default function RecipeDetailScreen() {
   const theme = useTheme();
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
+  const { saved, isSaved, toggleSaved } = useSavedRecipes();
   const { recipes } = useRecipes();
-  const recipe = recipes.find((item) => item.id === id);
+  const recipe = [...recipes, ...saved].find((item) => item.id === id);
   const [fontsLoaded] = useFonts({
     Manrope_400Regular,
     Manrope_500Medium,
@@ -38,20 +40,51 @@ export default function RecipeDetailScreen() {
           title="Рецепт не найден"
           text="Сфотографируйте продукты ещё раз, чтобы получить рецепты"
           actionLabel="К сканеру"
-          onAction={() => router.navigate('/scan')}
+          onAction={() => router.navigate('/')}
         />
       </View>
     );
   }
 
+  const favorite = isSaved(recipe.id);
+
   return (
     <ScrollView contentContainerStyle={styles.content}>
+      {/* Открыт из вкладки «Сохранённое» — «назад» должен вести туда */}
+      {from === 'saved' && (
+        <Stack.Screen
+          options={{
+            headerLeft: () => (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Назад"
+                hitSlop={10}
+                onPress={() => router.navigate('/explore')}
+              >
+                <Ionicons name="chevron-back" size={26} color={theme.textPrimary} />
+              </Pressable>
+            ),
+          }}
+        />
+      )}
       <Text style={[styles.title, { color: theme.textPrimary }]}>{recipe.title}</Text>
 
       <View style={styles.meta}>
         <MetaItem icon="time-outline" text={`${recipe.time_minutes} мин`} />
         <MetaItem icon="speedometer-outline" text={DIFFICULTY_LABELS[recipe.difficulty]} />
       </View>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ selected: favorite }}
+        onPress={() => toggleSaved(recipe)}
+        style={[styles.save, { borderColor: theme.accent }]}
+      >
+        <Ionicons name={favorite ? 'heart' : 'heart-outline'} size={20} color={theme.accent} />
+        <Text style={[styles.metaText, { color: theme.accent }]}>
+          {favorite ? 'Убрать из сохранённых' : 'Сохранить рецепт'}
+        </Text>
+      </Pressable>
 
       <Section title="Есть у вас">
         {recipe.used_ingredients.map((name) => (
@@ -127,6 +160,15 @@ const styles = StyleSheet.create({
     // Над плавающим таб-баром
     paddingBottom: 110,
     gap: 18,
+  },
+  save: {
+    height: 48,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
   title: {
     fontFamily: 'Manrope_700Bold',

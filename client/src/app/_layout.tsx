@@ -9,6 +9,7 @@ import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import AppTabs from '@/components/app-tabs';
 import { AuthProvider, useAuth } from '@/context/auth-context';
 import { RecipesProvider } from '@/context/recipes-context';
+import { SavedRecipesProvider } from '@/context/saved-recipes-context';
 import { queryClient } from '@/lib/query-client';
 
 SplashScreen.preventAutoHideAsync();
@@ -38,10 +39,12 @@ export default function TabLayout() {
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <RecipesProvider>
-            <AuthGate>
-              <AnimatedSplashOverlay />
-              <AppTabs />
-            </AuthGate>
+            <SavedRecipesProvider>
+              <AuthGate>
+                <AnimatedSplashOverlay />
+                <AppTabs />
+              </AuthGate>
+            </SavedRecipesProvider>
           </RecipesProvider>
         </AuthProvider>
       </QueryClientProvider>
