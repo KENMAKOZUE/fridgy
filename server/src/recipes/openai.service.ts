@@ -37,6 +37,11 @@ export interface SuggestFromIngredientsInput {
   language: Language;
 }
 
+// gpt-5*, gpt-6* и o-серия (o3, o4-mini...) принимают параметр reasoning
+function isReasoningModel(model: string): boolean {
+  return /^(gpt-[5-9]|o\d)/.test(model);
+}
+
 const AI_FAILED = 'Could not get recipes from AI, please try again';
 
 // Обёртка над OpenAI SDK. Наружу выходят только HttpException с общими сообщениями:
@@ -55,10 +60,12 @@ export class OpenAiService {
       // Повтор делает клиент: иначе два запроса подряд не уложатся в его таймаут
       maxRetries: 0,
     });
-    this.model = config.get<string>('OPENAI_MODEL', 'gpt-5-mini');
-    this.reasoningEffort = config.get<ReasoningEffort>(
-      'OPENAI_REASONING_EFFORT',
-    );
+    this.model = config.get<string>('OPENAI_MODEL', 'gpt-6.1-terra');
+    // Без явного значения reasoning-модели думают на medium, а это самый долгий вариант.
+    // low есть у всех поколений, поэтому он безопасное умолчание
+    this.reasoningEffort =
+      config.get<ReasoningEffort>('OPENAI_REASONING_EFFORT') ??
+      (isReasoningModel(this.model) ? 'low' : undefined);
   }
 
   analyzeImage(input: AnalyzeImageInput): Promise<ImageAnalysis> {
@@ -70,7 +77,8 @@ export class OpenAiService {
         {
           type: 'input_image',
           image_url: `data:${input.mimeType};base64,${input.base64}`,
-          detail: 'auto',
+          // high: мелкие этикетки читаются надёжнее; фото уже уменьшено клиентом до 1024 px
+          detail: 'high',
         },
         { type: 'input_text', text: languageRule(input.language) },
       ],

@@ -1,5 +1,5 @@
 import { useRouter, type Href } from 'expo-router';
-import { View, Text, StyleSheet, StatusBar, Image, Pressable } from 'react-native';
+import { View, Text, StyleSheet, Image, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
 import {
@@ -14,21 +14,25 @@ import { useAuth } from '@/context/auth-context';
 import {
   userRoundIcon,
   saladIcon,
+  historyIcon,
   bellIcon,
   headphonesIcon,
   chevronRightIcon,
   logOutIcon,
 } from '@/constants/profile-icons';
+import { useTheme } from '@/hooks/use-theme';
 
-// Экраны стека: PersonalData, NutritionSettings, Notifications, Support
+// Экраны стека: PersonalData, NutritionSettings, History, Notifications, Support
 const settings: { id: string; label: string; icon: string; href: Href }[] = [
   { id: 'personal', label: 'Личные данные', icon: userRoundIcon, href: '/profile/personal-data' },
   { id: 'nutrition', label: 'Настройки питания', icon: saladIcon, href: '/profile/nutrition-settings' },
+  { id: 'history', label: 'История сканирований', icon: historyIcon, href: '/profile/history' },
   { id: 'notifications', label: 'Уведомления', icon: bellIcon, href: '/profile/notifications' },
   { id: 'support', label: 'Служба поддержки', icon: headphonesIcon, href: '/profile/support' },
 ];
 
 export default function ProfileMain() {
+  const theme = useTheme();
   const router = useRouter();
   const { user, signOut } = useAuth();
   let [fontsLoaded] = useFonts({
@@ -44,16 +48,15 @@ export default function ProfileMain() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar hidden={false}/>
-      <View style={styles.container}>
+    <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: theme.screen }]}>
+      <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
         <Image style={styles.logo} source={require("@/assets/img/logo.png")}/>
 
-        <View style={styles.info}>
+        <View style={[styles.info, { backgroundColor: theme.card }]}>
           <Image style={styles.avatar} source={require("@/assets/img/user.jpg")} />
           <View style={styles.identity}>
-            <Text style={styles.name}>{user?.displayName || user?.email?.split('@')[0] || 'user'}</Text>
-            <Text style={styles.email}>{user?.email ?? ''}</Text>
+            <Text style={[styles.name, { color: theme.textPrimary }]}>{user?.displayName || user?.email?.split('@')[0] || 'user'}</Text>
+            <Text style={[styles.email, { color: theme.textSubtle }]}>{user?.email ?? ''}</Text>
           </View>
         </View>
 
@@ -62,12 +65,16 @@ export default function ProfileMain() {
             <Pressable
               key={item.id}
               onPress={() => router.navigate(item.href)}
-              style={({ pressed }) => [styles.settingCard, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.settingCard,
+                { backgroundColor: theme.card },
+                pressed && styles.pressed,
+              ]}
             >
-              <View style={styles.settingIcon}>
+              <View style={[styles.settingIcon, { backgroundColor: theme.accentSurface }]}>
                 <SvgXml xml={item.icon} />
               </View>
-              <Text style={styles.settingLabel}>{item.label}</Text>
+              <Text style={[styles.settingLabel, { color: theme.textPrimary }]}>{item.label}</Text>
               <SvgXml xml={chevronRightIcon} />
             </Pressable>
           ))}
@@ -75,12 +82,16 @@ export default function ProfileMain() {
 
         <Pressable
           onPress={signOut}
-          style={({ pressed }) => [styles.logout, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.logout,
+            { backgroundColor: theme.dangerSurface },
+            pressed && styles.pressed,
+          ]}
         >
           <SvgXml xml={logOutIcon} />
-          <Text style={styles.logoutLabel}>Выйти из аккаунта</Text>
+          <Text style={[styles.logoutLabel, { color: theme.danger }]}>Выйти из аккаунта</Text>
         </Pressable>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -88,13 +99,12 @@ export default function ProfileMain() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#F6FAFC',
   },
   container: {
-    flex: 1,
     paddingHorizontal: 20,
     paddingTop: 10,
-    backgroundColor: '#F6FAFC'
+    // Над плавающим таб-баром
+    paddingBottom: 110,
   },
   logo: {
     width: 65,
@@ -102,7 +112,6 @@ const styles = StyleSheet.create({
     marginBottom: 7,
   },
   info: {
-    backgroundColor: '#ffffff',
     borderRadius: 22,
     paddingVertical: 30,
     paddingHorizontal: 20,
@@ -123,21 +132,18 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope_600SemiBold',
     fontSize: 24,
     lineHeight: 29,
-    color: '#192C38',
   },
   email: {
     fontFamily: 'Manrope_400Regular',
     fontSize: 14,
     lineHeight: 20,
-    color: '#7F919F',
   },
   settings: {
-    marginTop: 48,
+    marginTop: 32,
     gap: 12,
   },
   settingCard: {
     height: 64,
-    backgroundColor: '#ffffff',
     borderRadius: 18,
     paddingHorizontal: 16,
     flexDirection: 'row',
@@ -147,7 +153,6 @@ const styles = StyleSheet.create({
   settingIcon: {
     width: 36,
     height: 36,
-    backgroundColor: '#E7F5FE',
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -157,12 +162,10 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope_500Medium',
     fontSize: 15,
     lineHeight: 20,
-    color: '#192C38',
   },
   logout: {
     height: 61,
     marginTop: 26,
-    backgroundColor: '#FFF0F0',
     borderRadius: 16,
     flexDirection: 'row',
     alignItems: 'center',
@@ -173,7 +176,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope_600SemiBold',
     fontSize: 15,
     lineHeight: 20,
-    color: '#D94C4C',
   },
   pressed: {
     opacity: 0.7,

@@ -16,12 +16,15 @@ const EnvSchema = z
     // Модель должна понимать изображения и поддерживать structured outputs
     OPENAI_MODEL: z.preprocess(
       blankToUndefined,
-      z.string().default('gpt-5-mini'),
+      z.string().default('gpt-6.1-terra'),
     ),
-    // Только для reasoning-моделей (gpt-5*, o*). low заметно ускоряет ответ
+    // Только для reasoning-моделей (gpt-5*, gpt-6*, o*). none/minimal/low заметно ускоряют ответ.
+    // У gpt-6* нет minimal (есть none), у старых gpt-5/gpt-5-mini нет none — модель отклонит неподходящее значение
     OPENAI_REASONING_EFFORT: z.preprocess(
       blankToUndefined,
-      z.enum(['minimal', 'low', 'medium', 'high']).optional(),
+      z
+        .enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
+        .optional(),
     ),
     // Меньше 60 с таймаута мобильного клиента, чтобы клиент успел получить 504
     OPENAI_TIMEOUT_MS: z.preprocess(

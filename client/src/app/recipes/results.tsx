@@ -17,6 +17,7 @@ import { RecipeCard } from '@/components/recipes/recipe-card';
 import { ResultsSkeleton } from '@/components/recipes/skeleton';
 import { StateView } from '@/components/recipes/state-view';
 import { useRecipes } from '@/context/recipes-context';
+import { useScanHistory } from '@/context/scan-history-context';
 import { useTheme } from '@/hooks/use-theme';
 import { RECIPES_LANGUAGE } from '@/lib/config';
 
@@ -25,6 +26,7 @@ export default function RecipeResultsScreen() {
   const router = useRouter();
   const { uri } = useLocalSearchParams<{ uri?: string }>();
   const { setRecipes } = useRecipes();
+  const { recordScan } = useScanHistory();
   // null — пользователь ещё не менял список, показываем распознанный
   const [editedIngredients, setEditedIngredients] = useState<string[] | null>(null);
   const [fontsLoaded] = useFonts({ Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold });
@@ -50,6 +52,23 @@ export default function RecipeResultsScreen() {
     if (result) setRecipes(result.recipes);
   }, [result, setRecipes]);
 
+  // История в профиле: продукты и рецепты без фото. Ключ — uri фото,
+  // поэтому «Обновить рецепты» обновляет ту же запись, а не добавляет новую
+  useEffect(() => {
+    const data = imageQuery.data;
+    if (!uri || !data || data.ingredients.length === 0) return;
+    recordScan(
+      uri,
+      data.ingredients.map((item) => item.name),
+      data.recipes
+    );
+  }, [uri, imageQuery.data, recordScan]);
+
+  useEffect(() => {
+    if (!uri || !regenerate.data || !regenerate.variables) return;
+    recordScan(uri, regenerate.variables, regenerate.data.recipes);
+  }, [uri, regenerate.data, regenerate.variables, recordScan]);
+
   // Пользователю показываем понятный текст, а настоящую ошибку пишем в терминал Expo
   useEffect(() => {
     if (__DEV__ && imageQuery.error) console.warn('recipes/from-image failed:', imageQuery.error);
@@ -57,7 +76,7 @@ export default function RecipeResultsScreen() {
 
   if (!fontsLoaded) return null;
 
-  const goToScan = () => router.navigate('/scan');
+  const goToScan = () => router.navigate('/');
 
   const renderRecipes = () => {
     if (regenerate.isPending) {

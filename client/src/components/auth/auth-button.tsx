@@ -1,5 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 
+import { useTheme } from '@/hooks/use-theme';
+
 type Props = {
   title: string;
   onPress: () => void;
@@ -8,13 +10,14 @@ type Props = {
 };
 
 export function AuthButton({ title, onPress, loading, disabled }: Props) {
+  const theme = useTheme();
   return (
     <Pressable
       onPress={onPress}
       disabled={loading || disabled}
       style={({ pressed }) => [
         styles.button,
-        disabled && styles.disabled,
+        { backgroundColor: disabled ? theme.accentDisabled : theme.accent },
         pressed && styles.pressed,
       ]}
     >
@@ -31,11 +34,9 @@ const styles = StyleSheet.create({
   button: {
     height: 50,
     borderRadius: 12,
-    backgroundColor: '#1479C9',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  disabled: { backgroundColor: '#88C3F2' },
   pressed: { opacity: 0.85 },
   text: { fontFamily: 'Manrope_600SemiBold', fontSize: 14, color: '#FFFFFF' },
 });

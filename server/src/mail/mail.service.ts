@@ -6,7 +6,8 @@ import nodemailer, { type Transporter } from 'nodemailer';
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
-  private readonly transporter: Transporter;
+  // null, если SMTP не настроен: сервер всё равно запускается, письма не отправляются
+  private readonly transporter: Transporter | null = null;
 
   constructor(private readonly config: ConfigService) {
     const host = this.config.get<string>('SMTP_HOST');
@@ -14,8 +15,13 @@ export class MailService {
     const user = this.config.get<string>('SMTP_USER');
     const password = this.config.get<string>('SMTP_PASSWORD');
 
+    // Для локальной разработки SMTP не обязателен: без него ссылка сброса пароля
+    // печатается в лог сервера (только вне production), остальное приложение работает
     if (!host || !user || !password) {
-      throw new Error('SMTP_HOST, SMTP_USER and SMTP_PASSWORD must be configured');
+      this.logger.warn(
+        'SMTP_HOST, SMTP_USER or SMTP_PASSWORD is not set: password reset emails are disabled',
+      );
+      return;
     }
 
     this.transporter = nodemailer.createTransport({
@@ -33,6 +39,15 @@ export class MailService {
 
     const resetUrl = `${frontendUrl}/reset-password?token=${encodeURIComponent(token)}`;
     const from = this.config.get<string>('SMTP_USER');
+
+    if (!this.transporter) {
+      if (this.config.get<string>('NODE_ENV') === 'production') {
+        this.logger.error('Password reset email not sent: SMTP is not configured');
+      } else {
+        this.logger.warn(`SMTP is not configured. Password reset link: ${resetUrl}`);
+      }
+      return;
+    }
 
     await this.transporter.sendMail({
       from,
@@ -57,6 +72,10 @@ export class MailService {
   }
 
   async verifyConnection(): Promise<void> {
+    if (!this.transporter) {
+      this.logger.warn('SMTP is not configured, nothing to verify');
+      return;
+    }
     await this.transporter.verify();
     this.logger.log('SMTP connection verified');
   }

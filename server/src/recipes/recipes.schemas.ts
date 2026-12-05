@@ -37,8 +37,10 @@ const RecipeIdeaSchema = z.object({
     .describe('Available ingredients this recipe uses, copied exactly'),
   missing_ingredients: z
     .array(z.string())
-    .describe('Other ingredients the recipe needs, besides pantry staples'),
-  steps: z.array(z.string()).describe('Ordered steps, one action per step'),
+    .describe('Other ingredients the recipe needs, besides pantry staples, at most 2'),
+  steps: z
+    .array(z.string())
+    .describe('3-6 short ordered steps, one action per step'),
 });
 
 export const ImageAnalysisSchema = z.object({
