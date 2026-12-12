@@ -3,6 +3,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { OpenAiService } from './openai.service.js';
 import { RecipesController } from './recipes.controller.js';
 import { RecipesService } from './recipes.service.js';
+import { ResponseCache } from './response-cache.js';
 
 @Module({
   imports: [
@@ -13,6 +14,6 @@ import { RecipesService } from './recipes.service.js';
     }),
   ],
   controllers: [RecipesController],
-  providers: [RecipesService, OpenAiService],
+  providers: [RecipesService, OpenAiService, ResponseCache],
 })
 export class RecipesModule {}

@@ -24,3 +24,8 @@ export interface RecipesResponse {
   recipes: Recipe[];
   message?: string;
 }
+
+export interface IngredientsResponse {
+  ingredients: RecognizedIngredient[];
+  message?: string;
+}

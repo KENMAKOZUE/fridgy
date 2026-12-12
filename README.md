@@ -4,9 +4,11 @@ AI Chef
 Take a photo of your fridge (or pick one from the gallery): the server recognizes the ingredients with OpenAI and suggests 3–5 recipes. You can then edit the ingredient list and regenerate.
 
 ```
-client/  Expo app (expo-router)     ->  POST /recipes/from-image (multipart)
+client/  Expo app (expo-router)     ->  POST /recipes/ingredients (multipart)
 server/  NestJS API                 ->  POST /recipes/from-ingredients (JSON)
                                          \-> OpenAI (the key lives only here)
+
+POST /recipes/from-image (ingredients and recipes in one call) is still available.
 ```
 
 ## 1. Run the backend
@@ -29,6 +31,11 @@ The server **refuses to start** if `OPENAI_API_KEY` is missing (env is validated
 | `OPENAI_MODEL` | `gpt-6.1-terra` | Must accept images and support structured outputs. `gpt-6-luna` is ~10x cheaper |
 | `OPENAI_REASONING_EFFORT` | `low` | `none`/`minimal`/`low`/`medium`/`high`/`xhigh`/`max`, reasoning models only. gpt-6* has `none` (fastest) but no `minimal` |
 | `OPENAI_TIMEOUT_MS` | `50000` | Keep it below the app's 60 s timeout |
+| `OPENAI_IMAGE_DETAIL` | `high` | `low`/`high`/`auto` |
+| `OPENAI_MAX_OUTPUT_TOKENS` | `6000` | Includes reasoning tokens |
+| `RESPONSE_CACHE_TTL_SECONDS` | `86400` | Cache for identical photos and ingredient lists; `0` disables |
+| `RESPONSE_CACHE_DIR` | `.cache/responses` | Where the cache is kept between restarts |
+| `OPENAI_PROMPT_CACHE` | `on` | Explicit prompt cache breakpoint, GPT-5.6 and later |
 | `PORT` | `3000` | |
 
 Quick check, from the `server/` folder:
@@ -39,6 +46,8 @@ curl -H 'content-type: application/json' \
      -d '{"ingredients":["egg","cheese","spinach"],"language":"en"}' \
      localhost:3000/recipes/from-ingredients
 ```
+
+Speed, cost and accuracy are measured with `npm run eval`, see `server/eval/README.md`.
 
 Tests:
 

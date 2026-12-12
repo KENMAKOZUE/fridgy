@@ -21,6 +21,15 @@ import { useScanHistory } from '@/context/scan-history-context';
 import { useTheme } from '@/hooks/use-theme';
 import { RECIPES_LANGUAGE } from '@/lib/config';
 
+function isSameList(first: string[], second: string[]) {
+  const key = (list: string[]) =>
+    list
+      .map((name) => name.trim().toLowerCase())
+      .sort()
+      .join('\n');
+  return key(first) === key(second);
+}
+
 export default function RecipeResultsScreen() {
   const theme = useTheme();
   const router = useRouter();
@@ -33,20 +42,27 @@ export default function RecipeResultsScreen() {
 
   // Кэш по uri: возврат на экран не отправляет фото повторно
   const imageQuery = useQuery({
-    queryKey: ['recipes', 'from-image', uri, RECIPES_LANGUAGE],
-    queryFn: ({ signal }) => recipesApi.fromImage(uri!, RECIPES_LANGUAGE, signal),
+    queryKey: ['recipes', 'ingredients', uri, RECIPES_LANGUAGE],
+    queryFn: ({ signal }) => recipesApi.ingredients(uri!, RECIPES_LANGUAGE, signal),
     enabled: Boolean(uri),
     staleTime: Infinity,
   });
 
-  const regenerate = useMutation({
-    mutationFn: (ingredients: string[]) =>
-      recipesApi.fromIngredients(ingredients, RECIPES_LANGUAGE),
+  const recognized = imageQuery.data?.ingredients.map((item) => item.name) ?? [];
+  const recipesQuery = useQuery({
+    queryKey: ['recipes', 'from-ingredients', uri, recognized, RECIPES_LANGUAGE],
+    queryFn: ({ signal }) => recipesApi.fromIngredients(recognized, RECIPES_LANGUAGE, signal),
+    enabled: recognized.length > 0,
+    staleTime: Infinity,
   });
 
-  const result = regenerate.data ?? imageQuery.data;
-  const ingredients =
-    editedIngredients ?? imageQuery.data?.ingredients.map((item) => item.name) ?? [];
+  const regenerate = useMutation({
+    mutationFn: ({ ingredients, refresh }: { ingredients: string[]; refresh: boolean }) =>
+      recipesApi.fromIngredients(ingredients, RECIPES_LANGUAGE, undefined, refresh),
+  });
+
+  const result = regenerate.data ?? recipesQuery.data;
+  const ingredients = editedIngredients ?? recognized;
 
   useEffect(() => {
     if (result) setRecipes(result.recipes);
@@ -55,23 +71,23 @@ export default function RecipeResultsScreen() {
   // История в профиле: продукты и рецепты без фото. Ключ — uri фото,
   // поэтому «Обновить рецепты» обновляет ту же запись, а не добавляет новую
   useEffect(() => {
-    const data = imageQuery.data;
+    const data = recipesQuery.data;
     if (!uri || !data || data.ingredients.length === 0) return;
     recordScan(
       uri,
       data.ingredients.map((item) => item.name),
       data.recipes
     );
-  }, [uri, imageQuery.data, recordScan]);
+  }, [uri, recipesQuery.data, recordScan]);
 
   useEffect(() => {
     if (!uri || !regenerate.data || !regenerate.variables) return;
-    recordScan(uri, regenerate.variables, regenerate.data.recipes);
+    recordScan(uri, regenerate.variables.ingredients, regenerate.data.recipes);
   }, [uri, regenerate.data, regenerate.variables, recordScan]);
 
   // Пользователю показываем понятный текст, а настоящую ошибку пишем в терминал Expo
   useEffect(() => {
-    if (__DEV__ && imageQuery.error) console.warn('recipes/from-image failed:', imageQuery.error);
+    if (__DEV__ && imageQuery.error) console.warn('recipes/ingredients failed:', imageQuery.error);
   }, [imageQuery.error]);
 
   if (!fontsLoaded) return null;
@@ -100,7 +116,32 @@ export default function RecipeResultsScreen() {
           title="Не удалось подобрать рецепты"
           text={recipesErrorMessage(regenerate.error)}
           actionLabel="Повторить"
-          onAction={() => regenerate.mutate(regenerate.variables ?? ingredients)}
+          onAction={() => regenerate.mutate(regenerate.variables!)}
+        />
+      );
+    }
+    if (!regenerate.data && recipesQuery.isPending) {
+      return recipesQuery.fetchStatus === 'paused' ? (
+        <StateView
+          icon="cloud-offline-outline"
+          title="Нет подключения к интернету"
+          text="Подберём рецепты, как только сеть появится"
+        />
+      ) : (
+        <>
+          <LoadingLabel text="Подбираем рецепты..." />
+          <ResultsSkeleton withChips={false} />
+        </>
+      );
+    }
+    if (!regenerate.data && recipesQuery.isError) {
+      return (
+        <StateView
+          icon="alert-circle-outline"
+          title="Не удалось подобрать рецепты"
+          text={recipesErrorMessage(recipesQuery.error)}
+          actionLabel="Повторить"
+          onAction={() => recipesQuery.refetch()}
         />
       );
     }
@@ -171,7 +212,8 @@ export default function RecipeResultsScreen() {
       );
     }
 
-    const canRegenerate = ingredients.length > 0 && !regenerate.isPending;
+    const canRegenerate =
+      ingredients.length > 0 && !regenerate.isPending && !recipesQuery.isFetching;
     return (
       <>
         <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>Продукты</Text>
@@ -184,7 +226,12 @@ export default function RecipeResultsScreen() {
           accessibilityRole="button"
           accessibilityState={{ disabled: !canRegenerate, busy: regenerate.isPending }}
           disabled={!canRegenerate}
-          onPress={() => regenerate.mutate(ingredients)}
+          onPress={() =>
+            regenerate.mutate({
+              ingredients,
+              refresh: isSameList(ingredients, result?.ingredients.map((item) => item.name) ?? []),
+            })
+          }
           style={({ pressed }) => [
             styles.regenerate,
             { borderColor: theme.accent },

@@ -26,6 +26,26 @@ const EnvSchema = z
         .enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
         .optional(),
     ),
+    OPENAI_IMAGE_DETAIL: z.preprocess(
+      blankToUndefined,
+      z.enum(['low', 'high', 'auto']).default('high'),
+    ),
+    OPENAI_MAX_OUTPUT_TOKENS: z.preprocess(
+      blankToUndefined,
+      z.coerce.number().int().positive().default(6000),
+    ),
+    RESPONSE_CACHE_TTL_SECONDS: z.preprocess(
+      blankToUndefined,
+      z.coerce.number().int().nonnegative().default(86_400),
+    ),
+    OPENAI_PROMPT_CACHE: z.preprocess(
+      blankToUndefined,
+      z.enum(['on', 'off']).default('on'),
+    ),
+    RESPONSE_CACHE_DIR: z.preprocess(
+      blankToUndefined,
+      z.string().default('.cache/responses'),
+    ),
     // Меньше 60 с таймаута мобильного клиента, чтобы клиент успел получить 504
     OPENAI_TIMEOUT_MS: z.preprocess(
       blankToUndefined,
