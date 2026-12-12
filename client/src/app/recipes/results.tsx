@@ -7,10 +7,11 @@ import {
 } from '@expo-google-fonts/manrope';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { recipesApi, recipesErrorMessage } from '@/api/recipes';
+import type { Recipe } from '@/api/recipes.types';
 import { IngredientChips } from '@/components/recipes/ingredient-chips';
 import { OfflineBanner } from '@/components/recipes/offline-banner';
 import { RecipeCard } from '@/components/recipes/recipe-card';
@@ -18,24 +19,45 @@ import { ResultsSkeleton } from '@/components/recipes/skeleton';
 import { StateView } from '@/components/recipes/state-view';
 import { useRecipes } from '@/context/recipes-context';
 import { useScanHistory } from '@/context/scan-history-context';
+import { useGuardedRouter } from '@/hooks/use-guarded-router';
 import { useTheme } from '@/hooks/use-theme';
 import { RECIPES_LANGUAGE } from '@/lib/config';
+
+// Продукты и рецепты одного скана — из истории или из ответа сервера
+type ScanData = { ingredients: string[]; recipes: Recipe[]; message?: string };
 
 export default function RecipeResultsScreen() {
   const theme = useTheme();
   const router = useRouter();
+  const guardedRouter = useGuardedRouter();
   const { uri } = useLocalSearchParams<{ uri?: string }>();
-  const { setRecipes } = useRecipes();
-  const { recordScan } = useScanHistory();
-  // null — пользователь ещё не менял список, показываем распознанный
-  const [editedIngredients, setEditedIngredients] = useState<string[] | null>(null);
+  const { setRecipes, getDraft, setDraft } = useRecipes();
+  const { loaded: historyLoaded, recordScan, findByKey } = useScanHistory();
+  // null — пользователь ещё не менял список, показываем распознанный.
+  // Начальное значение — черновик из контекста: правки переживают уход с экрана
+  const [editedIngredients, setEditedIngredientsState] = useState<string[] | null>(
+    () => (uri ? getDraft(uri) ?? null : null)
+  );
   const [fontsLoaded] = useFonts({ Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold });
 
-  // Кэш по uri: возврат на экран не отправляет фото повторно
+  const setEditedIngredients = useCallback(
+    (next: string[] | null) => {
+      setEditedIngredientsState(next);
+      if (uri) setDraft(uri, next);
+    },
+    [uri, setDraft]
+  );
+
+  // Скан этого фото уже есть в истории (в этой сессии или до перезапуска приложения):
+  // берём продукты и рецепты оттуда и не отправляем фото повторно
+  const stored = uri ? findByKey(uri) : undefined;
+
+  // Кэш по uri: возврат на экран не отправляет фото повторно.
+  // Ждём загрузки истории, чтобы не отправить фото, которое уже было распознано
   const imageQuery = useQuery({
     queryKey: ['recipes', 'from-image', uri, RECIPES_LANGUAGE],
     queryFn: ({ signal }) => recipesApi.fromImage(uri!, RECIPES_LANGUAGE, signal),
-    enabled: Boolean(uri),
+    enabled: Boolean(uri) && historyLoaded && !stored,
     staleTime: Infinity,
   });
 
@@ -44,30 +66,46 @@ export default function RecipeResultsScreen() {
       recipesApi.fromIngredients(ingredients, RECIPES_LANGUAGE),
   });
 
-  const result = regenerate.data ?? imageQuery.data;
-  const ingredients =
-    editedIngredients ?? imageQuery.data?.ingredients.map((item) => item.name) ?? [];
+  // Единый вид скана: из истории (там последняя версия после «Обновить рецепты»)
+  // или из свежего ответа сервера
+  const scan = useMemo<ScanData | undefined>(() => {
+    if (stored) return { ingredients: stored.ingredients, recipes: stored.recipes };
+    const data = imageQuery.data;
+    if (!data) return undefined;
+    return {
+      ingredients: data.ingredients.map((item) => item.name),
+      recipes: data.recipes,
+      message: data.message,
+    };
+  }, [stored, imageQuery.data]);
+
+  const result = regenerate.data ?? scan;
+  const ingredients = editedIngredients ?? scan?.ingredients ?? [];
 
   useEffect(() => {
     if (result) setRecipes(result.recipes);
   }, [result, setRecipes]);
 
-  // История в профиле: продукты и рецепты без фото. Ключ — uri фото,
-  // поэтому «Обновить рецепты» обновляет ту же запись, а не добавляет новую
+  // История в профиле: продукты и рецепты без фото. Ключ — uri фото.
+  // replace: false — ответ сервера только СОЗДАЁТ запись. Повторное открытие экрана
+  // больше не затирает запись, обновлённую через «Обновить рецепты»
   useEffect(() => {
     const data = imageQuery.data;
     if (!uri || !data || data.ingredients.length === 0) return;
     recordScan(
       uri,
       data.ingredients.map((item) => item.name),
-      data.recipes
+      data.recipes,
+      { replace: false }
     );
   }, [uri, imageQuery.data, recordScan]);
 
+  // «Обновить рецепты» обновляет ту же запись; черновик больше не нужен — он стал записью
   useEffect(() => {
     if (!uri || !regenerate.data || !regenerate.variables) return;
     recordScan(uri, regenerate.variables, regenerate.data.recipes);
-  }, [uri, regenerate.data, regenerate.variables, recordScan]);
+    setDraft(uri, null);
+  }, [uri, regenerate.data, regenerate.variables, recordScan, setDraft]);
 
   // Пользователю показываем понятный текст, а настоящую ошибку пишем в терминал Expo
   useEffect(() => {
@@ -96,6 +134,7 @@ export default function RecipeResultsScreen() {
     if (regenerate.isError) {
       return (
         <StateView
+          tone="error"
           icon="alert-circle-outline"
           title="Не удалось подобрать рецепты"
           text={recipesErrorMessage(regenerate.error)}
@@ -117,7 +156,9 @@ export default function RecipeResultsScreen() {
       <RecipeCard
         key={recipe.id}
         recipe={recipe}
-        onPress={() => router.push({ pathname: '/recipes/[id]', params: { id: recipe.id } })}
+        onPress={() =>
+          guardedRouter.push({ pathname: '/recipes/[id]', params: { id: recipe.id } })
+        }
       />
     ));
   };
@@ -133,7 +174,16 @@ export default function RecipeResultsScreen() {
         />
       );
     }
-    if (imageQuery.isPending) {
+    // История ещё читается с устройства — пока не знаем, нужно ли отправлять фото
+    if (!historyLoaded) {
+      return (
+        <>
+          <LoadingLabel text="Загружаем..." />
+          <ResultsSkeleton />
+        </>
+      );
+    }
+    if (!scan && imageQuery.isPending) {
       // Без сети запрос стоит на паузе и уйдёт сам, когда сеть появится
       return imageQuery.fetchStatus === 'paused' ? (
         <StateView
@@ -148,9 +198,10 @@ export default function RecipeResultsScreen() {
         </>
       );
     }
-    if (imageQuery.isError) {
+    if (!scan && imageQuery.isError) {
       return (
         <StateView
+          tone="error"
           icon="alert-circle-outline"
           title="Не удалось распознать фото"
           text={recipesErrorMessage(imageQuery.error)}
@@ -159,12 +210,12 @@ export default function RecipeResultsScreen() {
         />
       );
     }
-    if (imageQuery.data.ingredients.length === 0) {
+    if (!scan || scan.ingredients.length === 0) {
       return (
         <StateView
           icon="search-outline"
           title="Продукты не найдены"
-          text={imageQuery.data.message}
+          text={scan?.message}
           actionLabel="Сделать другое фото"
           onAction={goToScan}
         />

@@ -1,4 +1,4 @@
-import { useRouter, type Href } from 'expo-router';
+import { type Href } from 'expo-router';
 import { View, Text, StyleSheet, Image, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
@@ -20,6 +20,7 @@ import {
   chevronRightIcon,
   logOutIcon,
 } from '@/constants/profile-icons';
+import { useGuardedRouter } from '@/hooks/use-guarded-router';
 import { useTheme } from '@/hooks/use-theme';
 
 // Экраны стека: PersonalData, NutritionSettings, History, Notifications, Support
@@ -33,7 +34,8 @@ const settings: { id: string; label: string; icon: string; href: Href }[] = [
 
 export default function ProfileMain() {
   const theme = useTheme();
-  const router = useRouter();
+  // Защита от двойного нажатия: второй тап не откроет тот же экран ещё раз
+  const router = useGuardedRouter();
   const { user, signOut } = useAuth();
   let [fontsLoaded] = useFonts({
     Manrope_300Light,
@@ -64,6 +66,8 @@ export default function ProfileMain() {
           {settings.map((item) => (
             <Pressable
               key={item.id}
+              accessibilityRole="button"
+              accessibilityLabel={item.label}
               onPress={() => router.navigate(item.href)}
               style={({ pressed }) => [
                 styles.settingCard,
@@ -72,23 +76,25 @@ export default function ProfileMain() {
               ]}
             >
               <View style={[styles.settingIcon, { backgroundColor: theme.accentSurface }]}>
-                <SvgXml xml={item.icon} />
+                <SvgXml xml={item.icon} color={theme.accent} />
               </View>
               <Text style={[styles.settingLabel, { color: theme.textPrimary }]}>{item.label}</Text>
-              <SvgXml xml={chevronRightIcon} />
+              <SvgXml xml={chevronRightIcon} color={theme.textSubtle} />
             </Pressable>
           ))}
         </View>
 
         <Pressable
           onPress={signOut}
+          accessibilityRole="button"
+          accessibilityLabel="Выйти из аккаунта"
           style={({ pressed }) => [
             styles.logout,
             { backgroundColor: theme.dangerSurface },
             pressed && styles.pressed,
           ]}
         >
-          <SvgXml xml={logOutIcon} />
+          <SvgXml xml={logOutIcon} color={theme.danger} />
           <Text style={[styles.logoutLabel, { color: theme.danger }]}>Выйти из аккаунта</Text>
         </Pressable>
       </ScrollView>

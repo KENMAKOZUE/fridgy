@@ -19,6 +19,16 @@ export type ScanEntry = {
   createdAt: string;
   ingredients: string[];
   recipes: Recipe[];
+  /**
+   * uri фото, по которому сделан скан. Само фото не храним — только строку-ключ,
+   * чтобы после перезапуска приложения узнать этот скан и не отправлять фото заново
+   */
+  key?: string;
+};
+
+type RecordOptions = {
+  /** false — только добавить новую запись, существующую с тем же key не трогать */
+  replace?: boolean;
 };
 
 type ScanHistoryContextValue = {
@@ -27,9 +37,19 @@ type ScanHistoryContextValue = {
   loaded: boolean;
   /**
    * Добавляет скан в историю. Повторный вызов с тем же key (то же фото, например после
-   * «Обновить рецепты») обновляет запись, а не создаёт новую
+   * «Обновить рецепты») обновляет запись, а не создаёт новую.
+   * С { replace: false } существующую запись не перезаписывает
    */
-  recordScan: (key: string, ingredients: string[], recipes: Recipe[]) => void;
+  recordScan: (
+    key: string,
+    ingredients: string[],
+    recipes: Recipe[],
+    options?: RecordOptions
+  ) => void;
+  /** Запись истории для фото (key = uri), в том числе сохранённая до перезапуска */
+  findByKey: (key: string) => ScanEntry | undefined;
+  /** Рецепт из любой записи истории — для открытия рецепта по ссылке или после перезагрузки */
+  findRecipe: (recipeId: string) => Recipe | undefined;
   remove: (id: string) => void;
   clear: () => void;
 };
@@ -48,13 +68,10 @@ export function ScanHistoryProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState(false);
   const historyRef = useRef<ScanEntry[]>([]);
   const writeQueue = useRef<Promise<void>>(Promise.resolve());
-  // Какой записи соответствует фото в этой сессии: key (uri фото) -> id записи
-  const entryByKey = useRef(new Map<string, string>());
 
   useEffect(() => {
     let cancelled = false;
     historyRef.current = [];
-    entryByKey.current.clear();
     setHistory([]);
     setLoaded(false);
     if (!userId) return;
@@ -85,15 +102,18 @@ export function ScanHistoryProvider({ children }: { children: ReactNode }) {
   );
 
   const recordScan = useCallback(
-    (key: string, ingredients: string[], recipes: Recipe[]) => {
+    (key: string, ingredients: string[], recipes: Recipe[], options?: RecordOptions) => {
       if (ingredients.length === 0) return;
       const current = historyRef.current;
-      const existingId = entryByKey.current.get(key);
+      // Ищем по key в самой истории (она хранится на устройстве), а не в памяти —
+      // так запись находится и после перезапуска приложения
+      const existing = current.find((entry) => entry.key === key);
 
-      if (existingId && current.some((entry) => entry.id === existingId)) {
+      if (existing) {
+        if (options?.replace === false) return;
         commit(
           current.map((entry) =>
-            entry.id === existingId ? { ...entry, ingredients, recipes } : entry
+            entry.id === existing.id ? { ...entry, ingredients, recipes } : entry
           )
         );
         return;
@@ -104,11 +124,27 @@ export function ScanHistoryProvider({ children }: { children: ReactNode }) {
         createdAt: new Date().toISOString(),
         ingredients,
         recipes,
+        key,
       };
-      entryByKey.current.set(key, entry.id);
       commit([entry, ...current].slice(0, MAX_ENTRIES));
     },
     [commit]
+  );
+
+  const findByKey = useCallback(
+    (key: string) => history.find((entry) => entry.key === key),
+    [history]
+  );
+
+  const findRecipe = useCallback(
+    (recipeId: string) => {
+      for (const entry of history) {
+        const recipe = entry.recipes.find((item) => item.id === recipeId);
+        if (recipe) return recipe;
+      }
+      return undefined;
+    },
+    [history]
   );
 
   const remove = useCallback(
@@ -119,8 +155,8 @@ export function ScanHistoryProvider({ children }: { children: ReactNode }) {
   const clear = useCallback(() => commit([]), [commit]);
 
   const value = useMemo(
-    () => ({ history, loaded, recordScan, remove, clear }),
-    [history, loaded, recordScan, remove, clear]
+    () => ({ history, loaded, recordScan, findByKey, findRecipe, remove, clear }),
+    [history, loaded, recordScan, findByKey, findRecipe, remove, clear]
   );
 
   return <ScanHistoryContext.Provider value={value}>{children}</ScanHistoryContext.Provider>;

@@ -38,15 +38,15 @@ export function RecipeDetail({ recipe }: { recipe: Recipe }) {
       </Pressable>
 
       <Section title="Есть у вас">
-        {recipe.used_ingredients.map((name) => (
-          <IngredientRow key={name} name={name} available />
+        {recipe.used_ingredients.map((name, index) => (
+          <IngredientRow key={`${index}-${name}`} name={name} available />
         ))}
       </Section>
 
       {recipe.missing_ingredients.length > 0 && (
         <Section title="Нужно докупить">
-          {recipe.missing_ingredients.map((name) => (
-            <IngredientRow key={name} name={name} available={false} />
+          {recipe.missing_ingredients.map((name, index) => (
+            <IngredientRow key={`${index}-${name}`} name={name} available={false} />
           ))}
         </Section>
       )}

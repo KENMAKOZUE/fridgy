@@ -5,20 +5,21 @@ import {
   Manrope_600SemiBold,
   Manrope_700Bold,
 } from '@expo-google-fonts/manrope';
-import { useRouter } from 'expo-router';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { RecipeCard } from '@/components/recipes/recipe-card';
 import { StateView } from '@/components/recipes/state-view';
 import { useSavedRecipes } from '@/context/saved-recipes-context';
+import { useGuardedRouter } from '@/hooks/use-guarded-router';
 import { useTheme } from '@/hooks/use-theme';
 import { plural } from '@/lib/format';
 
 // Вкладка «Сохранённое»: рецепты, отмеченные сердечком, новые сверху
 export default function SavedScreen() {
   const theme = useTheme();
-  const router = useRouter();
+  // Защита от двойного нажатия: второй тап не откроет тот же экран ещё раз
+  const router = useGuardedRouter();
   const { saved, loaded } = useSavedRecipes();
   const [fontsLoaded] = useFonts({
     Manrope_400Regular,

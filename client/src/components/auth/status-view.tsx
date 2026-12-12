@@ -11,11 +11,13 @@ export function StatusView({ kind, title, text }: Props) {
   return (
     <View style={styles.wrap}>
       {kind === 'mail' ? (
-        <Ionicons name="mail-outline" size={168} color="#2A9FE0" />
+        <Ionicons name="mail-outline" size={168} color={theme.link} />
       ) : (
         <Ionicons name="checkmark-circle-outline" size={168} color={theme.success} />
       )}
-      <Text style={[styles.title, { color: theme.textPrimary }]}>{title}</Text>
+      <Text style={[styles.title, { color: theme.textPrimary }]} accessibilityRole="header">
+        {title}
+      </Text>
       <Text style={[styles.text, { color: theme.textSubtle }]}>{text}</Text>
     </View>
   );

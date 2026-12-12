@@ -4,31 +4,48 @@ import { Platform } from 'react-native';
 import { RECIPES_TIMEOUT_MS } from '@/lib/config';
 import { prepareImageForUpload } from '@/lib/prepare-image';
 
-import { ApiError, request, TIMEOUT_STATUS } from './client';
+import { ApiError, CANCELLED_STATUS, request, TIMEOUT_STATUS } from './client';
 import type { Language, RecipesResponse } from './recipes.types';
+
+// Сжатая копия фото нужна только на время загрузки: удаляем её, чтобы не копить файлы в кэше
+function deleteTempFile(uri: string) {
+  if (Platform.OS === 'web') return;
+  try {
+    const file = new File(uri);
+    if (file.exists) file.delete();
+  } catch {
+    // Не удалось удалить — не страшно, система сама чистит кэш
+  }
+}
 
 // Ключ OpenAI есть только на сервере: приложение ходит в наш бэкенд, а не в OpenAI
 export const recipesApi = {
   async fromImage(uri: string, language: Language, signal?: AbortSignal) {
+    // Пока сжимали фото, пользователь мог уйти с экрана — не тратим время на загрузку
+    if (signal?.aborted) throw new ApiError('Запрос отменён', CANCELLED_STATUS);
     const jpegUri = await prepareImageForUpload(uri);
 
-    const form = new FormData();
-    if (Platform.OS === 'web') {
-      const blob = await (await fetch(jpegUri)).blob();
-      form.append('image', blob, 'photo.jpg');
-    } else {
-      // Глобальный fetch в Expo не принимает { uri, name, type } из React Native,
-      // а File из expo-file-system реализует интерфейс Blob
-      form.append('image', new File(jpegUri) as unknown as Blob, 'photo.jpg');
-    }
-    form.append('language', language);
+    try {
+      const form = new FormData();
+      if (Platform.OS === 'web') {
+        const blob = await (await fetch(jpegUri)).blob();
+        form.append('image', blob, 'photo.jpg');
+      } else {
+        // Глобальный fetch в Expo не принимает { uri, name, type } из React Native,
+        // а File из expo-file-system реализует интерфейс Blob
+        form.append('image', new File(jpegUri) as unknown as Blob, 'photo.jpg');
+      }
+      form.append('language', language);
 
-    return request<RecipesResponse>('/recipes/from-image', {
-      method: 'POST',
-      body: form,
-      signal,
-      timeoutMs: RECIPES_TIMEOUT_MS,
-    });
+      return await request<RecipesResponse>('/recipes/from-image', {
+        method: 'POST',
+        body: form,
+        signal,
+        timeoutMs: RECIPES_TIMEOUT_MS,
+      });
+    } finally {
+      deleteTempFile(jpegUri);
+    }
   },
 
   fromIngredients(ingredients: string[], language: Language, signal?: AbortSignal) {

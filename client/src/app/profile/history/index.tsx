@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
 import {
   ActivityIndicator,
   Alert,
@@ -13,6 +13,7 @@ import {
 
 import { StateView } from '@/components/recipes/state-view';
 import { useScanHistory, type ScanEntry } from '@/context/scan-history-context';
+import { useGuardedRouter } from '@/hooks/use-guarded-router';
 import { useTheme } from '@/hooks/use-theme';
 import { formatScanDate, plural } from '@/lib/format';
 
@@ -27,7 +28,8 @@ function ingredientsPreview(ingredients: string[]): string {
 // История сканирований: какие продукты нашлись и сколько рецептов предложено, новые сверху
 export default function ScanHistoryScreen() {
   const theme = useTheme();
-  const router = useRouter();
+  // Защита от двойного нажатия: второй тап не откроет тот же экран ещё раз
+  const router = useGuardedRouter();
   const { history, loaded, clear } = useScanHistory();
 
   const confirmClear = () => {

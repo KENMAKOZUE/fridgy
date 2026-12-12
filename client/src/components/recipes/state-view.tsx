@@ -11,21 +11,40 @@ type Props = {
   text?: string;
   actionLabel?: string;
   onAction?: () => void;
+  /**
+   * 'error' — ошибка, экранный диктор сразу её объявит (role="alert").
+   * 'info' (по умолчанию) — нейтральное сообщение («Рецептов пока нет»), без тревоги
+   */
+  tone?: 'info' | 'error';
 };
 
 // Пустой результат, ошибка или отсутствие сети: иконка, текст и необязательная кнопка
-export function StateView({ icon, title, text, actionLabel, onAction }: Props) {
+export function StateView({ icon, title, text, actionLabel, onAction, tone = 'info' }: Props) {
   const theme = useTheme();
+  const isError = tone === 'error';
   return (
-    <View style={styles.container} accessibilityRole="alert">
-      <View style={[styles.icon, { backgroundColor: theme.accentSurface }]}>
+    <View
+      style={styles.container}
+      // Ошибку объявляем сразу; нейтральное сообщение — вежливо, не прерывая диктора
+      accessibilityRole={isError ? 'alert' : undefined}
+      accessibilityLiveRegion={isError ? 'assertive' : 'polite'}
+    >
+      <View
+        style={[styles.icon, { backgroundColor: theme.accentSurface }]}
+        // Иконка декоративная: диктор читает только текст
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+      >
         <Ionicons name={icon} size={30} color={theme.accent} />
       </View>
-      <Text style={[styles.title, { color: theme.textPrimary }]}>{title}</Text>
+      <Text style={[styles.title, { color: theme.textPrimary }]} accessibilityRole="header">
+        {title}
+      </Text>
       {text ? <Text style={[styles.text, { color: theme.textMuted }]}>{text}</Text> : null}
       {actionLabel && onAction ? (
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={actionLabel}
           onPress={onAction}
           style={({ pressed }) => [
             styles.button,
