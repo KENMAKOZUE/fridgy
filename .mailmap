@@ -1,0 +1,5 @@
+# One name per person in git log / shortlog / blame.
+# Format: Proper Name <proper@email> Commit Name <commit@email>
+Tatyna <tatyna.absatarova@axelkg.com> tatyna.absatarova.axelkg.com <tatyna.absatarova@axelkg.com>
+Tatyna <tatyna.absatarova@axelkg.com> tatyna <tatyna.absatarova@axelkg.com>
+Tatyna <tatyna.absatarova@axelkg.com> Tatyna <111748254+Tatynaae@users.noreply.github.com>
