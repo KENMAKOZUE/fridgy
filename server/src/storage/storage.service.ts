@@ -14,6 +14,7 @@ export function isImageMimeType(value: string): value is ImageMimeType {
 // Абстракция хранилища файлов. Сейчас — локальная папка, позже можно заменить на облако (S3 и т.п.).
 // В БД хранится только ключ (относительный путь), URL строится при отдаче клиенту.
 export abstract class StorageService {
+  abstract saveAvatar(userId: string, jpeg: Buffer): Promise<string>;
   // Сохраняет изображение и возвращает его ключ, например "scans/2026/10/13/<uuid>.jpg"
   abstract saveImage(
     folder: string,

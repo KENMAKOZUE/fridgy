@@ -1,4 +1,3 @@
-
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -10,19 +9,14 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 
 import { UsersModule } from '../users/users.module.js';
 import { MailModule } from '../mail/mail.module.js';
-import {
-  PasswordResetToken,
-} from '../database/entities/password-reset-token.entity.js';
+import { PasswordResetToken } from '../database/entities/password-reset-token.entity.js';
 import { RevokedToken } from '../database/entities/revoked-token.entity.js';
 
 @Module({
   imports: [
     UsersModule,
     MailModule,
-    TypeOrmModule.forFeature([
-      RevokedToken,
-      PasswordResetToken,
-    ]),
+    TypeOrmModule.forFeature([RevokedToken, PasswordResetToken]),
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
@@ -43,6 +37,6 @@ import { RevokedToken } from '../database/entities/revoked-token.entity.js';
   ],
   controllers: [AuthController],
   providers: [AuthService, JwtAuthGuard],
-  exports: [JwtAuthGuard],
+  exports: [JwtAuthGuard, JwtModule, AuthService],
 })
 export class AuthModule {}
