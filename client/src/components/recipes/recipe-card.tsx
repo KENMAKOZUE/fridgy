@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
 
 import type { Difficulty, Recipe } from '@/api/recipes.types';
 import { SaveButton } from '@/components/recipes/save-button';
@@ -14,10 +15,15 @@ export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
 export function RecipeCard({ recipe, onPress }: { recipe: Recipe; onPress: () => void }) {
   const theme = useTheme();
   const missing = recipe.missing_ingredients.length;
+  const [feedback, setFeedback] = useState<'like' | 'dislike' | null>(null);
+  const [reason, setReason] = useState<string | null>(null);
 
   return (
     <Pressable
+      accessible
       accessibilityRole="button"
+      accessibilityLabel={`${recipe.title}. ${recipe.time_minutes} минут. Сложность: ${DIFFICULTY_LABELS[recipe.difficulty]}. Есть продуктов: ${recipe.used_ingredients.length}. Нужно докупить: ${missing}.`}
+      accessibilityHint="Нажмите, чтобы открыть рецепт"
       onPress={onPress}
       style={({ pressed }) => [
         styles.card,
@@ -47,6 +53,52 @@ export function RecipeCard({ recipe, onPress }: { recipe: Recipe; onPress: () =>
         {missing > 0 && (
           <View style={[styles.badge, { backgroundColor: theme.warningSurface }]}>
             <Text style={[styles.badgeText, { color: theme.warning }]}>Докупить: {missing}</Text>
+          </View>
+        )}
+      </View>
+      <View style={styles.feedbackRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Рецепт понравился"
+          accessibilityState={{ selected: feedback === 'like' }}
+          onPress={() => {
+            setFeedback(feedback === 'like' ? null : 'like');
+            setReason(null);
+          }}
+          style={styles.feedbackButton}
+        >
+          <Text>👍</Text>
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Рецепт не понравился"
+          accessibilityState={{ selected: feedback === 'dislike' }}
+          onPress={() => {
+            setFeedback(feedback === 'dislike' ? null : 'dislike');
+            setReason(null);
+          }}
+          style={styles.feedbackButton}
+        >
+          <Text>👎</Text>
+        </Pressable>
+
+        {feedback === 'dislike' && (
+          <View style={styles.reasonRow}>
+            {['Не те продукты', 'Невкусно', 'Сложно'].map((item) => (
+              <Pressable
+                key={item}
+                onPress={() => setReason(item)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: reason === item }}
+                style={[
+                  styles.reasonButton,
+                  reason === item && { backgroundColor: theme.warningSurface },
+                ]}
+              >
+                <Text style={{ color: theme.textPrimary }}>{item}</Text>
+              </Pressable>
+            ))}
           </View>
         )}
       </View>
@@ -99,4 +151,25 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.7,
   },
+  feedbackRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+},
+  feedbackButton: {
+    padding: 8,
+    borderRadius: 10,
+},
+  reasonRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+},
+reasonButton: {
+  paddingVertical: 6,
+  paddingHorizontal: 10,
+  borderRadius: 10,
+  borderWidth: 1,
+  borderColor: '#CCCCCC',
+},
 });
