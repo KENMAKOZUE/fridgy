@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { OpenAiService } from './openai.service.js';
 import type { RecipeIdea } from './recipes.schemas.js';
@@ -10,6 +10,7 @@ import type {
 } from './recipes.types.js';
 
 export const MAX_RECIPES = 5;
+const LARGE_IMAGE_KB = 1500;
 
 const NO_FOOD_MESSAGE: Record<Language, string> = {
   en: "We couldn't find any food in this photo. Try another one.",
@@ -75,17 +76,29 @@ export function rankRecipes(
 
 @Injectable()
 export class RecipesService {
+  private readonly logger = new Logger(RecipesService.name);
+
   constructor(private readonly openAi: OpenAiService) {}
 
   async fromImage(
     image: ImageFile,
     language: Language,
   ): Promise<RecipesResponse> {
+    const sizeKb = Math.round(image.buffer.length / 1024);
+    if (sizeKb > LARGE_IMAGE_KB) {
+      this.logger.warn(
+        `Image is ${sizeKb} KB: the app did not shrink it, recognition will be slow`,
+      );
+    }
+    const startedAt = Date.now();
     const analysis = await this.openAi.analyzeImage({
       base64: image.buffer.toString('base64'),
       mimeType: image.mimeType,
       language,
     });
+    this.logger.log(
+      `from-image: ${sizeKb} KB, OpenAI answered in ${Date.now() - startedAt} ms`,
+    );
 
     const names = uniqueNames(analysis.ingredients.map((item) => item.name));
     const ingredients: RecognizedIngredient[] = names.map((name) => {

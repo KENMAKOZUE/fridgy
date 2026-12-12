@@ -15,6 +15,10 @@ export function AuthButton({ title, onPress, loading, disabled }: Props) {
     <Pressable
       onPress={onPress}
       disabled={loading || disabled}
+      accessibilityRole="button"
+      // Во время загрузки текста нет (только спиннер), поэтому подпись задаём явно
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: Boolean(loading || disabled), busy: Boolean(loading) }}
       style={({ pressed }) => [
         styles.button,
         { backgroundColor: disabled ? theme.accentDisabled : theme.accent },

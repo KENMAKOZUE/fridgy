@@ -26,6 +26,8 @@ export function AuthInput({ icon, error, password, style, ...props }: Props) {
   const scheme = useColorScheme();
   const [hidden, setHidden] = useState(true);
   const color = error ? theme.error : theme.textMuted;
+  // Подпись для диктора: явная accessibilityLabel или текст плейсхолдера («Email», «Пароль»)
+  const label = props.accessibilityLabel ?? props.placeholder;
 
   return (
     <View style={styles.field}>
@@ -35,9 +37,19 @@ export function AuthInput({ icon, error, password, style, ...props }: Props) {
           { backgroundColor: theme.card, borderColor: error ? theme.error : theme.inputBorder },
         ]}
       >
-        <Ionicons name={icon} size={24} color={color} />
+        <Ionicons
+          name={icon}
+          size={24}
+          color={color}
+          accessible={false}
+          importantForAccessibility="no"
+        />
         <TextInput
           {...props}
+          accessibilityLabel={label}
+          // Ошибку диктор прочитает вместе с полем
+          accessibilityHint={error ?? props.accessibilityHint}
+          aria-invalid={error ? true : undefined}
           style={[styles.input, { color: theme.textPrimary }, style]}
           placeholderTextColor={theme.textMuted}
           keyboardAppearance={scheme === 'dark' ? 'dark' : 'light'}
@@ -46,7 +58,12 @@ export function AuthInput({ icon, error, password, style, ...props }: Props) {
           autoCorrect={false}
         />
         {password && (
-          <Pressable onPress={() => setHidden((v) => !v)} hitSlop={10}>
+          <Pressable
+            onPress={() => setHidden((v) => !v)}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={hidden ? 'Показать пароль' : 'Скрыть пароль'}
+          >
             <Ionicons
               name={hidden ? 'eye-off-outline' : 'eye-outline'}
               size={24}
@@ -55,7 +72,11 @@ export function AuthInput({ icon, error, password, style, ...props }: Props) {
           </Pressable>
         )}
       </View>
-      {!!error && <Text style={[styles.error, { color: theme.error }]}>{error}</Text>}
+      {!!error && (
+        <Text style={[styles.error, { color: theme.error }]} accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      )}
     </View>
   );
 }

@@ -1,17 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { RecipeCard } from '@/components/recipes/recipe-card';
 import { StateView } from '@/components/recipes/state-view';
 import { useScanHistory } from '@/context/scan-history-context';
+import { useGuardedRouter } from '@/hooks/use-guarded-router';
 import { useTheme } from '@/hooks/use-theme';
 import { formatScanDate } from '@/lib/format';
 
 // Одна запись истории: найденные продукты и рецепты, которые тогда предложил AI
 export default function ScanHistoryEntryScreen() {
   const theme = useTheme();
-  const router = useRouter();
+  // Защита от двойного нажатия: второй тап не откроет тот же экран ещё раз
+  const router = useGuardedRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { history, loaded, remove } = useScanHistory();
   const entry = history.find((item) => item.id === id);
@@ -38,9 +40,9 @@ export default function ScanHistoryEntryScreen() {
 
       <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>Продукты</Text>
       <View style={styles.chips}>
-        {entry.ingredients.map((name) => (
+        {entry.ingredients.map((name, index) => (
           <View
-            key={name}
+            key={`${index}-${name}`}
             style={[styles.chip, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}
           >
             <Text style={[styles.chipLabel, { color: theme.textPrimary }]}>{name}</Text>

@@ -20,7 +20,7 @@ export default function ProfileLayout() {
         contentStyle: { backgroundColor: theme.screen },
       }}
     >
-      <Stack.Screen name="index" options={{ headerShown: false, title: 'ProfileMain' }} />
+      <Stack.Screen name="index" options={{ headerShown: false, title: 'Профиль' }} />
       <Stack.Screen name="personal-data" options={{ title: 'Личные данные' }} />
       <Stack.Screen name="nutrition-settings" options={{ title: 'Настройки питания' }} />
       <Stack.Screen name="history/index" options={{ title: 'История сканирований' }} />

@@ -9,7 +9,15 @@ export function TermsCheckbox({ checked, onToggle, error }: Props) {
   const theme = useTheme();
   return (
     <View style={styles.wrap}>
-      <Pressable onPress={onToggle} style={styles.row} hitSlop={6}>
+      <Pressable
+        onPress={onToggle}
+        style={styles.row}
+        hitSlop={6}
+        accessibilityRole="checkbox"
+        accessibilityLabel="Я принимаю условия и политику конфиденциальности"
+        accessibilityState={{ checked }}
+        accessibilityHint={error}
+      >
         <View
           style={[
             styles.box,
@@ -26,7 +34,11 @@ export function TermsCheckbox({ checked, onToggle, error }: Props) {
           <Text style={{ color: theme.link }}>политику конфиденциальности</Text>
         </Text>
       </Pressable>
-      {!!error && <Text style={[styles.error, { color: theme.error }]}>{error}</Text>}
+      {!!error && (
+        <Text style={[styles.error, { color: theme.error }]} accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      )}
     </View>
   );
 }

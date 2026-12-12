@@ -28,9 +28,10 @@ export function IngredientChips({ ingredients, onChange, disabled }: Props) {
   return (
     <View style={styles.container}>
       <View style={styles.chips}>
-        {ingredients.map((name) => (
+        {/* Ключ с индексом: сервер может вернуть одинаковые названия, а ключи должны быть уникальны */}
+        {ingredients.map((name, index) => (
           <View
-            key={name}
+            key={`${index}-${name}`}
             style={[styles.chip, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}
           >
             <Text style={[styles.chipLabel, { color: theme.textPrimary }]}>{name}</Text>
@@ -39,7 +40,8 @@ export function IngredientChips({ ingredients, onChange, disabled }: Props) {
               accessibilityLabel={`Убрать ${name}`}
               hitSlop={8}
               disabled={disabled}
-              onPress={() => onChange(ingredients.filter((item) => item !== name))}
+              // Удаляем именно эту плашку (по индексу), а не все с таким же названием
+              onPress={() => onChange(ingredients.filter((_, i) => i !== index))}
             >
               <Ionicons name="close" size={16} color={theme.textMuted} />
             </Pressable>
@@ -54,6 +56,7 @@ export function IngredientChips({ ingredients, onChange, disabled }: Props) {
           onSubmitEditing={add}
           editable={!disabled}
           placeholder="Добавить продукт"
+          accessibilityLabel="Добавить продукт"
           placeholderTextColor={theme.textMuted}
           returnKeyType="done"
           maxLength={60}
