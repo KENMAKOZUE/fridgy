@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import {
   useFonts,
   Manrope_400Regular,
@@ -6,20 +5,22 @@ import {
   Manrope_600SemiBold,
   Manrope_700Bold,
 } from '@expo-google-fonts/manrope';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
 
-import { DIFFICULTY_LABELS } from '@/components/recipes/recipe-card';
+import { RecipeDetail } from '@/components/recipes/recipe-detail';
+import { SaveButton } from '@/components/recipes/save-button';
 import { StateView } from '@/components/recipes/state-view';
 import { useRecipes } from '@/context/recipes-context';
-import { useTheme } from '@/hooks/use-theme';
+import { useSavedRecipes } from '@/context/saved-recipes-context';
 
 export default function RecipeDetailScreen() {
-  const theme = useTheme();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { recipes } = useRecipes();
-  const recipe = recipes.find((item) => item.id === id);
+  const { saved } = useSavedRecipes();
+  // Последние результаты живут только в памяти, сохранённые переживают перезапуск
+  const recipe = recipes.find((item) => item.id === id) ?? saved.find((item) => item.id === id);
   const [fontsLoaded] = useFonts({
     Manrope_400Regular,
     Manrope_500Medium,
@@ -29,171 +30,31 @@ export default function RecipeDetailScreen() {
 
   if (!fontsLoaded) return null;
 
-  // Рецепты живут только в памяти: после перезапуска приложения ссылка ведёт в пустоту
   if (!recipe) {
     return (
-      <View style={styles.content}>
+      <View style={styles.empty}>
         <StateView
           icon="restaurant-outline"
           title="Рецепт не найден"
           text="Сфотографируйте продукты ещё раз, чтобы получить рецепты"
           actionLabel="К сканеру"
-          onAction={() => router.navigate('/scan')}
+          onAction={() => router.navigate('/')}
         />
       </View>
     );
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text style={[styles.title, { color: theme.textPrimary }]}>{recipe.title}</Text>
-
-      <View style={styles.meta}>
-        <MetaItem icon="time-outline" text={`${recipe.time_minutes} мин`} />
-        <MetaItem icon="speedometer-outline" text={DIFFICULTY_LABELS[recipe.difficulty]} />
-      </View>
-
-      <Section title="Есть у вас">
-        {recipe.used_ingredients.map((name) => (
-          <IngredientRow key={name} name={name} available />
-        ))}
-      </Section>
-
-      {recipe.missing_ingredients.length > 0 && (
-        <Section title="Нужно докупить">
-          {recipe.missing_ingredients.map((name) => (
-            <IngredientRow key={name} name={name} available={false} />
-          ))}
-        </Section>
-      )}
-
-      <Section title="Приготовление">
-        {recipe.steps.map((step, index) => (
-          <View key={index} style={styles.step}>
-            <View style={[styles.stepNumber, { backgroundColor: theme.accentSurface }]}>
-              <Text style={[styles.stepNumberText, { color: theme.accent }]}>{index + 1}</Text>
-            </View>
-            <Text style={[styles.stepText, { color: theme.textPrimary }]}>{step}</Text>
-          </View>
-        ))}
-      </Section>
-    </ScrollView>
-  );
-}
-
-function MetaItem({
-  icon,
-  text,
-}: {
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-  text: string;
-}) {
-  const theme = useTheme();
-  return (
-    <View style={[styles.metaItem, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}>
-      <Ionicons name={icon} size={17} color={theme.accent} />
-      <Text style={[styles.metaText, { color: theme.textPrimary }]}>{text}</Text>
-    </View>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  const theme = useTheme();
-  return (
-    <View style={styles.section}>
-      <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>{title}</Text>
-      <View style={[styles.sectionBody, { backgroundColor: theme.card, borderColor: theme.cardBorder }]}>
-        {children}
-      </View>
-    </View>
-  );
-}
-
-function IngredientRow({ name, available }: { name: string; available: boolean }) {
-  const theme = useTheme();
-  const color = available ? theme.success : theme.warning;
-  return (
-    <View style={styles.ingredient}>
-      <Ionicons name={available ? 'checkmark-circle' : 'cart-outline'} size={19} color={color} />
-      <Text style={[styles.ingredientText, { color: theme.textPrimary }]}>{name}</Text>
-    </View>
+    <>
+      <Stack.Screen options={{ headerRight: () => <SaveButton recipe={recipe} size={24} /> }} />
+      <RecipeDetail recipe={recipe} />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
+  empty: {
     paddingHorizontal: 20,
     paddingTop: 8,
-    // Над плавающим таб-баром
-    paddingBottom: 110,
-    gap: 18,
-  },
-  title: {
-    fontFamily: 'Manrope_700Bold',
-    fontSize: 24,
-    lineHeight: 30,
-  },
-  meta: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  metaItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 13,
-    borderRadius: 100,
-    borderWidth: 1,
-  },
-  metaText: {
-    fontFamily: 'Manrope_500Medium',
-    fontSize: 14,
-  },
-  section: {
-    gap: 10,
-  },
-  sectionTitle: {
-    fontFamily: 'Manrope_600SemiBold',
-    fontSize: 16,
-    lineHeight: 22,
-  },
-  sectionBody: {
-    padding: 16,
-    gap: 12,
-    borderRadius: 20,
-    borderWidth: 1,
-  },
-  ingredient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  ingredientText: {
-    flex: 1,
-    fontFamily: 'Manrope_500Medium',
-    fontSize: 15,
-    lineHeight: 20,
-  },
-  step: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  stepNumber: {
-    width: 28,
-    height: 28,
-    borderRadius: 100,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepNumberText: {
-    fontFamily: 'Manrope_600SemiBold',
-    fontSize: 13,
-  },
-  stepText: {
-    flex: 1,
-    fontFamily: 'Manrope_400Regular',
-    fontSize: 15,
-    lineHeight: 22,
   },
 });

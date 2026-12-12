@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { OpenAiService } from './openai.service.js';
-import type { RecipeIdea } from './recipes.schemas.js';
+import type { PhotoIngredients, RecipeIdea } from './recipes.schemas.js';
+import { ResponseCache } from './response-cache.js';
 import type {
+  IngredientsResponse,
   Language,
   Recipe,
   RecognizedIngredient,
@@ -40,6 +42,27 @@ function uniqueNames(names: string[]): string[] {
   });
 }
 
+function recognize(analysis: PhotoIngredients): RecognizedIngredient[] {
+  if (!analysis.contains_food) return [];
+  return uniqueNames(analysis.ingredients.map((item) => item.name)).map(
+    (name) => {
+      const confidence =
+        analysis.ingredients.find(
+          (item) => normalize(item.name) === normalize(name),
+        )?.confidence ?? 0;
+      return {
+        name: name.trim(),
+        confidence:
+          Math.round(Math.min(1, Math.max(0, confidence)) * 100) / 100,
+      };
+    },
+  );
+}
+
+function imageKey(image: ImageFile, language: Language): string {
+  return `${language}:${createHash('sha256').update(image.buffer).digest('hex')}`;
+}
+
 // Больше использованных распознанных продуктов -> выше; при равенстве меньше недостающих.
 // Сортировка стабильная, поэтому при полном равенстве сохраняется порядок модели.
 export function rankRecipes(
@@ -75,32 +98,27 @@ export function rankRecipes(
 
 @Injectable()
 export class RecipesService {
-  constructor(private readonly openAi: OpenAiService) {}
+  constructor(
+    private readonly openAi: OpenAiService,
+    private readonly cache: ResponseCache,
+  ) {}
 
   async fromImage(
     image: ImageFile,
     language: Language,
   ): Promise<RecipesResponse> {
-    const analysis = await this.openAi.analyzeImage({
-      base64: image.buffer.toString('base64'),
-      mimeType: image.mimeType,
-      language,
-    });
+    const analysis = await this.cache.getOrCreate(
+      `image:${imageKey(image, language)}`,
+      () =>
+        this.openAi.analyzeImage({
+          base64: image.buffer.toString('base64'),
+          mimeType: image.mimeType,
+          language,
+        }),
+    );
 
-    const names = uniqueNames(analysis.ingredients.map((item) => item.name));
-    const ingredients: RecognizedIngredient[] = names.map((name) => {
-      const confidence =
-        analysis.ingredients.find(
-          (item) => normalize(item.name) === normalize(name),
-        )?.confidence ?? 0;
-      return {
-        name: name.trim(),
-        confidence:
-          Math.round(Math.min(1, Math.max(0, confidence)) * 100) / 100,
-      };
-    });
-
-    if (!analysis.contains_food || ingredients.length === 0) {
+    const ingredients = recognize(analysis);
+    if (ingredients.length === 0) {
       return {
         ingredients: [],
         recipes: [],
@@ -108,21 +126,47 @@ export class RecipesService {
       };
     }
 
-    const recipes = rankRecipes(analysis.recipes, names);
+    const recipes = rankRecipes(
+      analysis.recipes,
+      ingredients.map((item) => item.name),
+    );
     return recipes.length > 0
       ? { ingredients, recipes }
       : { ingredients, recipes, message: NO_RECIPES_MESSAGE[language] };
   }
 
+  async ingredientsFromImage(
+    image: ImageFile,
+    language: Language,
+  ): Promise<IngredientsResponse> {
+    const analysis = await this.cache.getOrCreate(
+      `photo:${imageKey(image, language)}`,
+      () =>
+        this.openAi.extractIngredients({
+          base64: image.buffer.toString('base64'),
+          mimeType: image.mimeType,
+          language,
+        }),
+    );
+
+    const ingredients = recognize(analysis);
+    return ingredients.length > 0
+      ? { ingredients }
+      : { ingredients, message: NO_FOOD_MESSAGE[language] };
+  }
+
   async fromIngredients(
     ingredientNames: string[],
     language: Language,
+    refresh = false,
   ): Promise<RecipesResponse> {
     const names = uniqueNames(ingredientNames).map((name) => name.trim());
-    const { recipes: ideas } = await this.openAi.suggestFromIngredients({
-      ingredients: names,
-      language,
-    });
+    const { recipes: ideas } = await this.cache.getOrCreate(
+      `list:${language}:${JSON.stringify(names.map(normalize).sort())}`,
+      () =>
+        this.openAi.suggestFromIngredients({ ingredients: names, language }),
+      refresh,
+    );
 
     // Список подтверждён пользователем, поэтому уверенность 1
     const ingredients = names.map((name) => ({ name, confidence: 1 }));

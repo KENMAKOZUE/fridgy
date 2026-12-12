@@ -29,13 +29,13 @@ export default function AppTabs() {
             <TabButton
               icon="home-outline"
               activeIcon="home"
-              forceFocused={pathname === "/scan" || pathname.startsWith("/recipes")}
+              forceFocused={pathname.startsWith("/recipes")}
             >
               Главная
             </TabButton>
           </TabTrigger>
 
-          <TabTrigger name="explore" href="/explore" asChild>
+          <TabTrigger name="saved" href="/saved" asChild>
             <TabButton icon="heart-outline" activeIcon="heart">
               Сохранённое
             </TabButton>
@@ -47,10 +47,7 @@ export default function AppTabs() {
             </TabButton>
           </TabTrigger>
 
-          {/* Scan opens from the home screen, so it has no button of its own */}
-          <TabTrigger name="scan" href="/scan" style={styles.hidden} />
-
-          {/* Photo -> recipes flow opens from the scan screen */}
+          {/* Photo -> recipes flow opens from the home (scanner) screen */}
           <TabTrigger
             name="recipes"
             href="/recipes/preview"

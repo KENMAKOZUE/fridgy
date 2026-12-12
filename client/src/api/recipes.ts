@@ -5,11 +5,11 @@ import { RECIPES_TIMEOUT_MS } from '@/lib/config';
 import { prepareImageForUpload } from '@/lib/prepare-image';
 
 import { ApiError, request, TIMEOUT_STATUS } from './client';
-import type { Language, RecipesResponse } from './recipes.types';
+import type { IngredientsResponse, Language, RecipesResponse } from './recipes.types';
 
 // Ключ OpenAI есть только на сервере: приложение ходит в наш бэкенд, а не в OpenAI
 export const recipesApi = {
-  async fromImage(uri: string, language: Language, signal?: AbortSignal) {
+  async ingredients(uri: string, language: Language, signal?: AbortSignal) {
     const jpegUri = await prepareImageForUpload(uri);
 
     const form = new FormData();
@@ -23,7 +23,7 @@ export const recipesApi = {
     }
     form.append('language', language);
 
-    return request<RecipesResponse>('/recipes/from-image', {
+    return request<IngredientsResponse>('/recipes/ingredients', {
       method: 'POST',
       body: form,
       signal,
@@ -31,10 +31,19 @@ export const recipesApi = {
     });
   },
 
-  fromIngredients(ingredients: string[], language: Language, signal?: AbortSignal) {
+  fromIngredients(
+    ingredients: string[],
+    language: Language,
+    signal?: AbortSignal,
+    refresh = false,
+  ) {
     return request<RecipesResponse>('/recipes/from-ingredients', {
       method: 'POST',
-      body: { ingredients, language },
+      body: {
+        ingredients: ingredients.slice(0, 30).map((name) => name.slice(0, 60)),
+        language,
+        refresh,
+      },
       signal,
       timeoutMs: RECIPES_TIMEOUT_MS,
     });

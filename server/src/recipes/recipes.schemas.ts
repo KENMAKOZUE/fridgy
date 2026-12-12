@@ -16,6 +16,7 @@ export const fromIngredientsSchema = z
       .min(1, 'Add at least one ingredient')
       .max(30, 'At most 30 ingredients'),
     language: LanguageSchema,
+    refresh: z.boolean().default(false),
   })
   .strict();
 
@@ -37,11 +38,15 @@ const RecipeIdeaSchema = z.object({
     .describe('Available ingredients this recipe uses, copied exactly'),
   missing_ingredients: z
     .array(z.string())
-    .describe('Other ingredients the recipe needs, besides pantry staples'),
-  steps: z.array(z.string()).describe('Ordered steps, one action per step'),
+    .describe(
+      'Other ingredients the recipe needs, besides pantry staples, at most 2',
+    ),
+  steps: z
+    .array(z.string())
+    .describe('3-6 short ordered steps, one action per step'),
 });
 
-export const ImageAnalysisSchema = z.object({
+export const PhotoIngredientsSchema = z.object({
   contains_food: z
     .boolean()
     .describe('false if the photo has no recognizable food'),
@@ -53,6 +58,9 @@ export const ImageAnalysisSchema = z.object({
         .describe('0..1, how sure you are it is in the photo'),
     }),
   ),
+});
+
+export const ImageAnalysisSchema = PhotoIngredientsSchema.extend({
   recipes: z.array(RecipeIdeaSchema),
 });
 
@@ -61,5 +69,6 @@ export const RecipeIdeasSchema = z.object({
 });
 
 export type RecipeIdea = z.infer<typeof RecipeIdeaSchema>;
+export type PhotoIngredients = z.infer<typeof PhotoIngredientsSchema>;
 export type ImageAnalysis = z.infer<typeof ImageAnalysisSchema>;
 export type RecipeIdeas = z.infer<typeof RecipeIdeasSchema>;

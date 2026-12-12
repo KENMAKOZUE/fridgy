@@ -1,0 +1,7 @@
+[
+  { "name": "breakfast", "ingredients": ["egg", "milk", "cheese", "tomato", "bread"] },
+  { "name": "dinner", "ingredients": ["chicken breast", "rice", "onion", "carrot", "bell pepper"] },
+  { "name": "vegetarian", "ingredients": ["potato", "mushroom", "sour cream", "onion", "dill"] },
+  { "name": "pasta", "ingredients": ["spaghetti", "canned tomato", "garlic", "parmesan", "basil"] },
+  { "name": "sparse", "ingredients": ["cabbage", "apple", "yogurt"] }
+]

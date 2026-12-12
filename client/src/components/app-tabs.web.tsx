@@ -25,9 +25,12 @@ export default function AppTabs() {
             <TabButton>Главная</TabButton>
           </TabTrigger>
 
-          <TabTrigger name="explore" href="/explore" asChild>
+          <TabTrigger name="saved" href="/saved" asChild>
             <TabButton>Сохранённое</TabButton>
           </TabTrigger>
+
+          {/* Photo -> recipes flow opens from the home screen */}
+          <TabTrigger name="recipes" href="/recipes/preview" style={{ display: "none" }} />
 
           <TabTrigger name="profile" href="/profile" asChild>
             <TabButton>Профиль</TabButton>

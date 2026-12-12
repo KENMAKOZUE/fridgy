@@ -1,7 +1,12 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { OpenAiService } from './openai.service.js';
 import type { ImageAnalysis, RecipeIdea } from './recipes.schemas.js';
 import { MAX_RECIPES, RecipesService } from './recipes.service.js';
+import { ResponseCache } from './response-cache.js';
 
 function idea(overrides: Partial<RecipeIdea> = {}): RecipeIdea {
   return {
@@ -20,13 +25,19 @@ describe('RecipesService', () => {
   const openAi = {
     analyzeImage: vi.fn<OpenAiService['analyzeImage']>(),
     suggestFromIngredients: vi.fn<OpenAiService['suggestFromIngredients']>(),
+    extractIngredients: vi.fn<OpenAiService['extractIngredients']>(),
   };
   const image = { buffer: Buffer.from('photo'), mimeType: 'image/jpeg' };
 
   beforeEach(async () => {
     vi.resetAllMocks();
     const moduleRef = await Test.createTestingModule({
-      providers: [RecipesService, { provide: OpenAiService, useValue: openAi }],
+      providers: [
+        RecipesService,
+        ResponseCache,
+        { provide: ConfigService, useValue: new ConfigService() },
+        { provide: OpenAiService, useValue: openAi },
+      ],
     }).compile();
     service = moduleRef.get(RecipesService);
   });
@@ -198,6 +209,96 @@ describe('RecipesService', () => {
       const result = await service.fromIngredients(['egg'], 'en');
 
       expect(result.recipes).toEqual([]);
+      expect(result.message).toBeDefined();
+    });
+  });
+
+  describe('response cache', () => {
+    it('does not call OpenAI again for the same photo', async () => {
+      openAi.analyzeImage.mockResolvedValue({
+        contains_food: true,
+        ingredients: [{ name: 'egg', confidence: 0.9 }],
+        recipes: [idea()],
+      });
+
+      await service.fromImage(image, 'en');
+      await service.fromImage(image, 'en');
+      await service.fromImage(image, 'ru');
+
+      expect(openAi.analyzeImage).toHaveBeenCalledTimes(2);
+    });
+
+    it('ignores order and case of the ingredient list', async () => {
+      openAi.suggestFromIngredients.mockResolvedValue({ recipes: [idea()] });
+
+      await service.fromIngredients(['egg', 'milk'], 'en');
+      const result = await service.fromIngredients(['Milk', 'egg'], 'en');
+
+      expect(openAi.suggestFromIngredients).toHaveBeenCalledTimes(1);
+      expect(result.ingredients.map((item) => item.name)).toEqual([
+        'Milk',
+        'egg',
+      ]);
+    });
+
+    it('calls OpenAI again when a refresh is requested', async () => {
+      openAi.suggestFromIngredients.mockResolvedValue({ recipes: [idea()] });
+
+      await service.fromIngredients(['egg'], 'en');
+      await service.fromIngredients(['egg'], 'en', true);
+      await service.fromIngredients(['egg'], 'en');
+
+      expect(openAi.suggestFromIngredients).toHaveBeenCalledTimes(2);
+    });
+
+    it('survives a restart when a directory is set', async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'cache-'));
+      const config = new ConfigService({ RESPONSE_CACHE_DIR: dir });
+      const create = vi.fn(() => Promise.resolve({ answer: 1 }));
+
+      await new ResponseCache(config).getOrCreate('list:egg', create);
+      const result = await new ResponseCache(config).getOrCreate(
+        'list:egg',
+        create,
+      );
+
+      expect(result).toEqual({ answer: 1 });
+      expect(create).toHaveBeenCalledTimes(1);
+      await rm(dir, { recursive: true, force: true });
+    });
+
+    it('does not cache failures', async () => {
+      openAi.suggestFromIngredients
+        .mockRejectedValueOnce(new Error('boom'))
+        .mockResolvedValue({ recipes: [idea()] });
+
+      await expect(service.fromIngredients(['egg'], 'en')).rejects.toThrow();
+      await service.fromIngredients(['egg'], 'en');
+
+      expect(openAi.suggestFromIngredients).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('ingredientsFromImage', () => {
+    it('returns only the ingredients', async () => {
+      openAi.extractIngredients.mockResolvedValue({
+        contains_food: true,
+        ingredients: [{ name: 'egg', confidence: 0.9 }],
+      });
+
+      await expect(service.ingredientsFromImage(image, 'en')).resolves.toEqual({
+        ingredients: [{ name: 'egg', confidence: 0.9 }],
+      });
+    });
+
+    it('explains that there is no food', async () => {
+      openAi.extractIngredients.mockResolvedValue({
+        contains_food: false,
+        ingredients: [],
+      });
+
+      const result = await service.ingredientsFromImage(image, 'en');
+
       expect(result.message).toBeDefined();
     });
   });

@@ -4,3 +4,5 @@ coverage/
 .env
 *.tsbuildinfo
 uploads/
+eval/results/
+.cache/
