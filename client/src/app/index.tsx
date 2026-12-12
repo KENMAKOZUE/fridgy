@@ -6,7 +6,6 @@ import {
   ScrollView,
   ImageBackground,
   Pressable,
-  Alert,
   Linking,
   ActivityIndicator,
   Platform,
@@ -28,8 +27,8 @@ import {
   Manrope_700Bold,
 } from '@expo-google-fonts/manrope';
 
-import { Recommendations } from '@/components/recommendations';
 import { useTheme } from '@/hooks/use-theme';
+import { showAlert } from '@/lib/show-alert';
 
 // Reads an option of a config plugin from app.json, e.g. the expo-camera permission text
 function getPluginOption(plugin: string, option: string): string | undefined {
@@ -46,14 +45,14 @@ function greeting(hour: number): string {
   return 'Доброй ночи';
 }
 
-type ScanPhase = 'idle' | 'camera' | 'capturing' | 'success' | 'preview';
+type ScanPhase = 'idle' | 'camera' | 'capturing' | 'preview';
 
 const CAMERA_PERMISSION_TEXT =
   getPluginOption('expo-camera', 'cameraPermission') ?? 'Камера нужна, чтобы сканировать продукты';
 const GALLERY_PERMISSION_TEXT =
   getPluginOption('expo-image-picker', 'photosPermission') ?? 'Доступ к галерее нужен, чтобы выбрать фото';
 
-// Главная: приветствие, сканер продуктов и рекомендации на одном экране
+// Главная: приветствие и сканер продуктов
 export default function HomeScreen() {
   const theme = useTheme();
   const router = useRouter();
@@ -65,28 +64,31 @@ export default function HomeScreen() {
   const [isPicking, setIsPicking] = useState(false);
   const [galleryError, setGalleryError] = useState<string | null>(null);
   const pickerBusy = useRef(false);
+  const focusVersion = useRef(0);
   const [torchOn, setTorchOn] = useState(false);
 
-  // Ушли с главной (другая вкладка, превью фото): выключаем фонарик и камеру,
-  // чтобы они не работали в фоне и не сажали батарею
+  // Останавливаем камеру и сбрасываем ошибки при уходе с главной.
   useFocusEffect(
     useCallback(
       () => () => {
+        focusVersion.current += 1;
+        setCameraReady(false);
         setTorchOn(false);
+        setGalleryError(null);
         setPhase((current) => (current === 'camera' || current === 'capturing' ? 'idle' : current));
       },
       []
     )
   );
 
-  let [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     Manrope_400Regular,
     Manrope_500Medium,
     Manrope_600SemiBold,
     Manrope_700Bold,
   });
 
-  if (!fontsLoaded) {
+  if (!fontsLoaded && !fontError) {
     return null;
   }
 
@@ -95,6 +97,7 @@ export default function HomeScreen() {
 
   const pickGalleryPhoto = async () => {
     if (pickerBusy.current || phase === 'capturing') return;
+    const version = focusVersion.current;
     pickerBusy.current = true;
     setIsPicking(true);
     setGalleryError(null);
@@ -103,8 +106,9 @@ export default function HomeScreen() {
       // On web the picker must open directly from the user's button press.
       if (Platform.OS !== 'web') {
         const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (version !== focusVersion.current) return;
         if (!permission.granted) {
-          Alert.alert(
+          showAlert(
             'Нет доступа к галерее',
             GALLERY_PERMISSION_TEXT,
             permission.canAskAgain
@@ -114,7 +118,9 @@ export default function HomeScreen() {
                   {
                     text: 'Открыть настройки',
                     onPress: () => Linking.openSettings().catch(() => {
-                      setGalleryError('Не удалось открыть настройки. Разрешите доступ к фото в настройках приложения.');
+                      if (version === focusVersion.current) {
+                        setGalleryError('Не удалось открыть настройки. Разрешите доступ к фото в настройках приложения.');
+                      }
                     }),
                   },
                 ]
@@ -128,16 +134,19 @@ export default function HomeScreen() {
         allowsMultipleSelection: false,
         quality: 0.7,
       });
-      if (result.canceled) return;
+      if (result.canceled || version !== focusVersion.current) return;
 
       const photo = result.assets?.[0];
       if (!photo?.uri) throw new Error('No image returned');
       setImageUri(photo.uri);
       setCameraReady(false);
+      setTorchOn(false);
       setPhase('preview');
       openPreview(photo.uri);
     } catch {
-      setGalleryError('Не удалось выбрать фото. Попробуйте ещё раз.');
+      if (version === focusVersion.current) {
+        setGalleryError('Не удалось выбрать фото. Попробуйте еще раз.');
+      }
     } finally {
       pickerBusy.current = false;
       setIsPicking(false);
@@ -149,7 +158,15 @@ export default function HomeScreen() {
     router.push({ pathname: '/recipes/preview', params: { uri } });
   };
 
+  const closeCamera = () => {
+    cameraRef.current = null;
+    setCameraReady(false);
+    setTorchOn(false);
+    setPhase(imageUri ? 'preview' : 'idle');
+  };
+
   const openCamera = () => {
+    setGalleryError(null);
     setCameraReady(false);
     // Каждый раз камера открывается с выключенным фонариком
     setTorchOn(false);
@@ -161,55 +178,69 @@ export default function HomeScreen() {
   const torchActive = torchOn && cameraOpen;
 
   const takeScan = async () => {
-    if (!cameraRef.current || !cameraReady) {
+    const camera = cameraRef.current;
+    if (!camera || !cameraReady) {
       return;
     }
 
+    const version = focusVersion.current;
+    const isCurrentCapture = () => cameraRef.current === camera && focusVersion.current === version;
+
     setPhase('capturing');
     try {
-      const photo = await cameraRef.current.takePictureAsync({ quality: 0.7 });
+      const photo = await camera.takePictureAsync({ quality: 0.7 });
+      if (!isCurrentCapture()) return;
       if (!photo?.uri) throw new Error('No photo returned');
-      setImageUri(photo.uri);
-      setTorchOn(false);
-      setPhase('success');
+      closeCamera();
       openPreview(photo.uri);
     } catch {
+      if (!isCurrentCapture()) return;
       setPhase('camera');
-      Alert.alert('Не удалось сделать снимок', 'Попробуйте ещё раз');
+      showAlert('Не удалось сделать снимок', 'Попробуйте еще раз');
     }
   };
 
   // Открывает камеру, при необходимости спрашивая разрешение. true, если камера открыта
   const openCameraWithPermission = async (): Promise<boolean> => {
     // The simulator has no camera, expo-camera returns a generated photo there instead
-    if (cameraPermission?.granted || !Device.isDevice) {
+    if (cameraPermission?.granted || (Platform.OS !== 'web' && !Device.isDevice)) {
       openCamera();
       return true;
     }
 
+    const version = focusVersion.current;
     let granted = false;
     let canAskAgain = true;
     try {
       // The system dialog shows the cameraPermission text from the expo-camera plugin
       ({ granted, canAskAgain } = await requestCameraPermission());
     } catch (error) {
-      Alert.alert('Не удалось открыть камеру', error instanceof Error ? error.message : undefined);
+      if (version === focusVersion.current) {
+        showAlert('Не удалось открыть камеру', error instanceof Error ? error.message : undefined);
+      }
       return false;
     }
+
+    if (version !== focusVersion.current) return false;
 
     if (granted) {
       openCamera();
       return true;
     }
 
-    Alert.alert(
+    showAlert(
       'Нет доступа к камере',
-      CAMERA_PERMISSION_TEXT,
-      canAskAgain
+      Platform.OS === 'web' ? 'Разрешите доступ к камере в настройках сайта.' : CAMERA_PERMISSION_TEXT,
+      canAskAgain || Platform.OS === 'web'
         ? [{ text: 'OK' }]
         : [
             { text: 'Отмена', style: 'cancel' },
-            { text: 'Открыть настройки', onPress: () => Linking.openSettings() },
+            {
+              text: 'Открыть настройки',
+              onPress: () => void Linking.openSettings().catch(() => {
+                showAlert('Не удалось открыть настройки', 'Разрешите доступ к камере в настройках приложения.');
+              }),
+            },
           ]
     );
     return false;
@@ -295,6 +326,10 @@ export default function HomeScreen() {
               facing="back"
               enableTorch={torchActive}
               onCameraReady={() => setCameraReady(true)}
+              onMountError={({ message }) => {
+                closeCamera();
+                showAlert('Не удалось запустить камеру', message);
+              }}
             />
           )}
           <LinearGradient
@@ -302,27 +337,39 @@ export default function HomeScreen() {
             colors={['rgba(11, 37, 53, 0)', 'rgba(11, 37, 53, 0)', 'rgba(11, 37, 53, 0.65)']}
             locations={[0, 0.6, 1]}
           />
-          {phase === 'success' ? (
-            <View style={styles.success}>
-              <View style={[styles.successIcon, { backgroundColor: theme.accent }]}>
-                <Ionicons name="checkmark" size={34} color="#FFFFFF" />
-              </View>
-              <Text style={styles.successText}>Снимок сделан</Text>
-            </View>
-          ) : (
-            <View style={styles.instruction}>
-              <Text style={styles.instructionText}>
-                {phase === 'preview' ? 'Фото из галереи выбрано' : 'Поместите продукты в кадр'}
-              </Text>
-            </View>
+          <View style={styles.instruction}>
+            <Text style={styles.instructionText}>
+              {phase === 'preview' ? 'Фото из галереи выбрано' : 'Поместите продукты в кадр'}
+            </Text>
+          </View>
+          {cameraOpen && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Закрыть камеру"
+              onPress={closeCamera}
+              style={({ pressed }) => [styles.closeCamera, pressed && styles.pressed]}
+            >
+              <Ionicons name="close" size={24} color="#FFFFFF" />
+            </Pressable>
           )}
         </ImageBackground>
 
         <View style={styles.actions}>
           {galleryError && (
-            <Text accessibilityRole="alert" style={[styles.galleryError, { color: theme.textPrimary }]}>
-              {galleryError}
-            </Text>
+            <View style={[styles.errorBanner, { backgroundColor: theme.dangerSurface }]}>
+              <Ionicons name="alert-circle-outline" size={20} color={theme.danger} />
+              <Text accessibilityRole="alert" style={[styles.galleryError, { color: theme.danger }]}>
+                {galleryError}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Скрыть сообщение об ошибке"
+                onPress={() => setGalleryError(null)}
+                hitSlop={8}
+              >
+                <Ionicons name="close" size={20} color={theme.danger} />
+              </Pressable>
+            </View>
           )}
           <Pressable
             accessibilityRole="button"
@@ -348,9 +395,7 @@ export default function HomeScreen() {
                 ? 'Сделать снимок'
                 : phase === 'preview'
                   ? 'Сделать новое фото'
-                  : phase === 'success'
-                    ? 'Сканировать снова'
-                    : 'Сканировать продукты'}
+                  : 'Сканировать продукты'}
             </Text>
           </Pressable>
 
@@ -379,10 +424,6 @@ export default function HomeScreen() {
               {isPicking ? 'Открываем галерею...' : 'Загрузить из галереи'}
             </Text>
           </Pressable>
-        </View>
-
-        <View style={styles.recommendations}>
-          <Recommendations />
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -468,25 +509,16 @@ const styles = StyleSheet.create({
     borderRadius: 100,
     backgroundColor: 'rgba(18, 42, 60, 0.6)',
   },
-  success: {
-    ...StyleSheet.absoluteFill,
+  closeCamera: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
-    backgroundColor: 'rgba(11, 37, 53, 0.55)',
-  },
-  successIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 100,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  successText: {
-    fontFamily: 'Manrope_600SemiBold',
-    fontSize: 17,
-    lineHeight: 22,
-    color: '#FFFFFF',
+    backgroundColor: 'rgba(18, 42, 60, 0.8)',
   },
   instructionText: {
     fontFamily: 'Manrope_500Medium',
@@ -526,14 +558,18 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
   },
-  recommendations: {
-    marginTop: 32,
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 12,
+    padding: 12,
   },
   galleryError: {
+    flex: 1,
     fontFamily: 'Manrope_400Regular',
     fontSize: 13,
     lineHeight: 18,
-    textAlign: 'center',
   },
   pressed: {
     opacity: 0.7,
