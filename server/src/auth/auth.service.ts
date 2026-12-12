@@ -10,6 +10,7 @@ import * as argon2 from 'argon2';
 import { Repository } from 'typeorm';
 import { PasswordResetToken } from '../database/entities/password-reset-token.entity.js';
 import { RevokedToken } from '../database/entities/revoked-token.entity.js';
+import { User } from '../database/entities/user.entity.js';
 import { UsersService } from '../users/users.service.js';
 import type { RegisterDto } from './dto/register.dto.js';
 import { MailService } from '../mail/mail.service.js';
@@ -83,6 +84,7 @@ export class AuthService {
       sub: user.id,
       email: user.email,
       jti: randomUUID(),
+      tokenVersion: user.tokenVersion,
     });
 
     return {
@@ -123,6 +125,27 @@ export class AuthService {
     });
   }
 
+  async isSessionValid(
+    id: string,
+    version: unknown,
+    jti: string,
+  ): Promise<boolean> {
+    const user = await this.usersService.findById(id);
+    // Tokens issued before this migration belong to version zero.
+    const tokenVersion = version === undefined ? 0 : version;
+    if (
+      !user ||
+      !Number.isInteger(tokenVersion) ||
+      (tokenVersion as number) < 0
+    )
+      return false;
+    return (
+      tokenVersion === user.tokenVersion ||
+      ((tokenVersion as number) < user.tokenVersion &&
+        jti === user.passwordChangeSessionId)
+    );
+  }
+
   async forgotPassword(email: string) {
     const user = await this.usersService.findByEmail(email);
 
@@ -144,7 +167,6 @@ export class AuthService {
         }),
       );
 
-      
       await this.mailService.sendPasswordResetEmail(user.email, rawToken);
     }
 
@@ -199,9 +221,13 @@ export class AuthService {
       const passwordHash = await argon2.hash(newPassword);
 
       await manager.update(
-        'users',
+        User,
         { id: user.id },
-        { password_hash: passwordHash },
+        {
+          passwordHash,
+          tokenVersion: () => 'token_version + 1',
+          passwordChangeSessionId: null,
+        },
       );
 
       lockedToken.usedAt = new Date();

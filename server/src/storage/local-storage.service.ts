@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Logger } from '@nestjs/common';
 import {
@@ -39,6 +39,20 @@ export class LocalStorageService extends StorageService {
 
   async read(key: string): Promise<Buffer> {
     return readFile(this.resolve(key));
+  }
+
+  async saveAvatar(userId: string, jpeg: Buffer): Promise<string> {
+    const key = `avatars/${userId}.jpg`;
+    const filePath = this.resolve(key);
+    await mkdir(path.dirname(filePath), { recursive: true });
+    const temporary = `${filePath}.${randomUUID()}.tmp`;
+    try {
+      await writeFile(temporary, jpeg, { flag: 'wx' });
+      await rename(temporary, filePath);
+    } finally {
+      await rm(temporary, { force: true });
+    }
+    return key;
   }
 
   async delete(key: string): Promise<void> {

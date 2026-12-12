@@ -36,6 +36,16 @@ export class User {
   })
   displayName: string | null;
 
+  @Column({ name: 'avatar_path', type: 'varchar', length: 255, nullable: true })
+  avatarPath: string | null;
+
+  @Column({ name: 'token_version', type: 'integer', default: 0 })
+  tokenVersion: number;
+
+  // Keep this session valid when a password change revokes the other sessions.
+  @Column({ name: 'password_change_session_id', type: 'uuid', nullable: true })
+  passwordChangeSessionId: string | null;
+
   // Диета, аллергии, нелюбимые ингредиенты и т.д. Передаются AI при составлении рекомендаций.
   @Column({ type: 'jsonb', default: {} })
   preferences: Record<string, unknown>;

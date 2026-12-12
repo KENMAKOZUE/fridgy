@@ -10,6 +10,7 @@ import { User } from './database/entities/index.js';
 import { RetentionModule } from './retention/retention.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { UsersModule } from './users/users.module.js';
+import { UsersHttpModule } from './users/users-http.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { MailService } from './mail/mail.service.js';
 import { MailModule } from './mail/mail.module.js';
@@ -28,6 +29,7 @@ import { RecipesModule } from './recipes/recipes.module.js';
     TypeOrmModule.forFeature([User]),
     ScheduleModule.forRoot(),
     UsersModule,
+    UsersHttpModule,
     StorageModule,
     RetentionModule,
     AiModule,

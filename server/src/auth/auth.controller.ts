@@ -1,4 +1,3 @@
-
 import {
   BadRequestException,
   Body,
@@ -15,6 +14,7 @@ import { forgotPasswordSchema } from './dto/forgot-password.dto.js';
 import { resetPasswordSchema } from './dto/reset-password.dto.js';
 import { AuthService } from './auth.service.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { UsersService } from '../users/users.service.js';
 
 type AuthenticatedRequest = Request & {
   user: {
@@ -27,7 +27,10 @@ type AuthenticatedRequest = Request & {
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly usersService: UsersService,
+  ) {}
 
   @Post('register')
   async register(@Body() body: unknown) {
@@ -54,19 +57,13 @@ export class AuthController {
       });
     }
 
-    return this.authService.login(
-      result.data.email,
-      result.data.password,
-    );
+    return this.authService.login(result.data.email, result.data.password);
   }
 
   @Get('me')
   @UseGuards(JwtAuthGuard)
   me(@Req() request: AuthenticatedRequest) {
-    return {
-      id: request.user.id,
-      email: request.user.email,
-    };
+    return this.usersService.profile(request.user.id);
   }
 
   @Post('logout')

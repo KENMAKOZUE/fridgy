@@ -1,4 +1,3 @@
-
 import {
   CanActivate,
   ExecutionContext,
@@ -37,6 +36,16 @@ export class JwtAuthGuard implements CanActivate {
       }
 
       if (await this.authService.isTokenRevoked(payload.jti)) {
+        throw new UnauthorizedException('Access token has been revoked');
+      }
+
+      if (
+        !(await this.authService.isSessionValid(
+          payload.sub,
+          payload.tokenVersion,
+          payload.jti,
+        ))
+      ) {
         throw new UnauthorizedException('Access token has been revoked');
       }
 
