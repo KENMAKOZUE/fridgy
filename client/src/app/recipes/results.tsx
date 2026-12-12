@@ -28,6 +28,19 @@ import { compareKey, normalizeList, sameIngredients, uncertainKeys } from '@/lib
 // Продукты и рецепты одного скана — из истории или из ответа сервера
 type ScanData = { ingredients: string[]; recipes: Recipe[]; message?: string };
 
+// Фильтры рецептов: работают на устройстве, без запроса к серверу
+type RecipeFilter = 'quick' | 'easy' | 'no-shopping';
+
+const FILTERS: { id: RecipeFilter; label: string; matches: (recipe: Recipe) => boolean }[] = [
+  { id: 'quick', label: 'До 30 мин', matches: (recipe) => recipe.time_minutes <= 30 },
+  { id: 'easy', label: 'Лёгкие', matches: (recipe) => recipe.difficulty === 'easy' },
+  {
+    id: 'no-shopping',
+    label: 'Без покупок',
+    matches: (recipe) => recipe.missing_ingredients.length === 0,
+  },
+];
+
 function isTimeoutError(error: unknown): boolean {
   return error instanceof ApiError && (error.status === TIMEOUT_STATUS || error.status === 504);
 }
@@ -51,6 +64,7 @@ export default function RecipeResultsScreen() {
   const [isCancelling, setIsCancelling] = useState(false);
   // Сомнительные продукты, которые пользователь подтвердил нажатием (ключи compareKey)
   const [confirmed, setConfirmed] = useState<Set<string>>(() => new Set());
+  const [activeFilters, setActiveFilters] = useState<RecipeFilter[]>([]);
 
   const setEditedIngredients = useCallback(
     (next: string[] | null) => {
@@ -235,15 +249,58 @@ export default function RecipeResultsScreen() {
         />
       );
     }
-    return result.recipes.map((recipe) => (
-      <RecipeCard
-        key={recipe.id}
-        recipe={recipe}
-        onPress={() =>
-          guardedRouter.push({ pathname: '/recipes/[id]', params: { id: recipe.id } })
-        }
-      />
-    ));
+    const filtered = result.recipes.filter((recipe) =>
+      FILTERS.every((filter) => !activeFilters.includes(filter.id) || filter.matches(recipe))
+    );
+    return (
+      <>
+        <View style={styles.filters}>
+          {FILTERS.map((filter) => {
+            const selected = activeFilters.includes(filter.id);
+            return (
+              <Pressable
+                key={filter.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                onPress={() =>
+                  setActiveFilters((current) =>
+                    selected ? current.filter((id) => id !== filter.id) : [...current, filter.id]
+                  )
+                }
+                style={[
+                  styles.filterButton,
+                  {
+                    backgroundColor: selected ? theme.accent : theme.background,
+                    borderColor: theme.accent,
+                  },
+                ]}
+              >
+                <Text style={[styles.filterLabel, { color: selected ? '#FFFFFF' : theme.accent }]}>
+                  {filter.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        {filtered.length === 0 ? (
+          <StateView
+            icon="search-outline"
+            title="Ничего не найдено"
+            text="Попробуйте отключить некоторые фильтры."
+          />
+        ) : (
+          filtered.map((recipe) => (
+            <RecipeCard
+              key={recipe.id}
+              recipe={recipe}
+              onPress={() =>
+                guardedRouter.push({ pathname: '/recipes/[id]', params: { id: recipe.id } })
+              }
+            />
+          ))
+        )}
+      </>
+    );
   };
 
   const renderContent = () => {
@@ -451,6 +508,20 @@ const styles = StyleSheet.create({
   loadingText: {
     fontFamily: 'Manrope_500Medium',
     fontSize: 14,
+  },
+  filters: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  filterButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  filterLabel: {
+    fontFamily: 'Manrope_500Medium',
   },
   pressed: {
     opacity: 0.6,

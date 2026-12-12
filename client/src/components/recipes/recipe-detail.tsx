@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { Recipe } from '@/api/recipes.types';
@@ -9,6 +11,25 @@ import { useTheme } from '@/hooks/use-theme';
 // Содержимое экрана рецепта: общий для сценария сканирования (/recipes/[id]) и сохранённых (/saved/[id])
 export function RecipeDetail({ recipe }: { recipe: Recipe }) {
   const theme = useTheme();
+
+  const [checkedIngredients, setCheckedIngredients] = useState<string[]>(
+    recipe.used_ingredients,
+  );
+
+  const toggleIngredient = (name: string) => {
+    setCheckedIngredients((current) =>
+      current.includes(name)
+        ? current.filter((item) => item !== name)
+        : [...current, name],
+    );
+  };
+
+  const copyShoppingList = async () => {
+    const shoppingList = [...recipe.used_ingredients, ...recipe.missing_ingredients]
+      .filter((name) => !checkedIngredients.includes(name));
+
+    await Clipboard.setStringAsync(shoppingList.join('\n'));
+  };
   const { isSaved, toggle } = useSavedRecipes();
   const favorite = isSaved(recipe.id);
 
@@ -37,19 +58,31 @@ export function RecipeDetail({ recipe }: { recipe: Recipe }) {
         </Text>
       </Pressable>
 
-      <Section title="Есть у вас">
-        {recipe.used_ingredients.map((name, index) => (
-          <IngredientRow key={`${index}-${name}`} name={name} available />
-        ))}
+      <Section title="Ингредиенты">
+        {[...recipe.used_ingredients, ...recipe.missing_ingredients].map((name, index) => {
+          const available = checkedIngredients.includes(name);
+
+          return (
+            <IngredientRow
+              key={`${index}-${name}`}
+              name={name}
+              available={available}
+              onPress={() => toggleIngredient(name)}
+            />
+          );
+        })}
       </Section>
 
-      {recipe.missing_ingredients.length > 0 && (
-        <Section title="Нужно докупить">
-          {recipe.missing_ingredients.map((name, index) => (
-            <IngredientRow key={`${index}-${name}`} name={name} available={false} />
-          ))}
-        </Section>
-      )}
+      <Pressable
+        accessibilityRole="button"
+        onPress={copyShoppingList}
+        style={[styles.copyButton, { borderColor: theme.accent }]}
+      >
+        <Ionicons name="copy-outline" size={18} color={theme.accent} />
+        <Text style={[styles.copyButtonText, { color: theme.accent }]}>
+          Скопировать список покупок
+        </Text>
+      </Pressable>
 
       <Section title="Приготовление">
         {recipe.steps.map((step, index) => (
@@ -93,14 +126,38 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function IngredientRow({ name, available }: { name: string; available: boolean }) {
+function IngredientRow({
+  name,
+  available,
+  onPress,
+}: {
+  name: string;
+  available: boolean;
+  onPress: () => void;
+}) {
   const theme = useTheme();
   const color = available ? theme.success : theme.warning;
+
   return (
-    <View style={styles.ingredient}>
-      <Ionicons name={available ? 'checkmark-circle' : 'cart-outline'} size={19} color={color} />
-      <Text style={[styles.ingredientText, { color: theme.textPrimary }]}>{name}</Text>
-    </View>
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: available }}
+      accessibilityLabel={`${name}: ${available ? 'есть у вас' : 'докупить'}`}
+      onPress={onPress}
+      style={styles.ingredient}
+    >
+      <Ionicons
+        name={available ? 'checkmark-circle' : 'cart-outline'}
+        size={19}
+        color={color}
+      />
+      <Text style={[styles.ingredientText, { color: theme.textPrimary }]}>
+        {name}
+      </Text>
+      <Text style={{ color, fontSize: 13 }}>
+        {available ? 'Есть у вас' : 'Докупить'}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -142,6 +199,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+  },
+  copyButton: {
+    height: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  copyButtonText: {
+    fontFamily: 'Manrope_600SemiBold',
+    fontSize: 14,
   },
   pressed: {
     opacity: 0.7,
