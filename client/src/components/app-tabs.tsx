@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import {
   TabList,
@@ -14,17 +15,21 @@ import { MaxContentWidth } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { ThemedText } from "./themed-text";
 
-const AUTH_PATHS = ["/login", "/register", "/forgot-password", "/reset-password"];
-
-export default function AppTabs() {
+export default function AppTabs({
+  loadingScreen,
+  hideTabBar,
+}: {
+  loadingScreen: ReactNode;
+  hideTabBar: boolean;
+}) {
   const pathname = usePathname();
 
   return (
     <Tabs>
-      <TabSlot style={{ flex: 1 }} />
+      {loadingScreen ?? <TabSlot style={{ flex: 1 }} />}
 
       <TabList asChild>
-        <CustomTabList>
+        <CustomTabList hideTabBar={hideTabBar}>
           <TabTrigger name="home" href="/" asChild>
             <TabButton
               icon="home-outline"
@@ -115,15 +120,13 @@ function TabButton({
   );
 }
 
-function CustomTabList(props: TabListProps) {
+function CustomTabList({ hideTabBar, ...props }: TabListProps & { hideTabBar?: boolean }) {
   const theme = useTheme();
-  const pathname = usePathname();
-  const isAuthScreen = AUTH_PATHS.includes(pathname);
 
   return (
     <View
       {...props}
-      style={[styles.positioner, isAuthScreen && styles.hidden]}
+      style={[styles.positioner, hideTabBar && styles.hidden]}
     >
       <View style={[styles.tabBar, { backgroundColor: theme.tabBar }]}>
         {props.children}

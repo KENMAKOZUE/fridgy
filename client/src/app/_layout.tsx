@@ -3,9 +3,10 @@ import { DarkTheme, DefaultTheme, ThemeProvider, type Theme } from 'expo-router'
 import { useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect } from 'react';
+import { StyleSheet, View } from 'react-native';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { AppSplash } from '@/components/app-splash';
 import AppTabs from '@/components/app-tabs';
 import { Colors } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/context/auth-context';
@@ -15,7 +16,7 @@ import { ScanHistoryProvider } from '@/context/scan-history-context';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { queryClient } from '@/lib/query-client';
 
-SplashScreen.preventAutoHideAsync();
+void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const AUTH_ROUTES = ['login', 'register', 'forgot-password', 'reset-password'];
 
@@ -37,7 +38,7 @@ function navigationTheme(scheme: 'light' | 'dark'): Theme {
 }
 
 // Не авторизован -> /login, авторизован на экране входа -> главная
-function AuthGate({ children }: { children: ReactNode }) {
+function AuthGate() {
   const { user, loading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
@@ -49,7 +50,19 @@ function AuthGate({ children }: { children: ReactNode }) {
     else if (user && inAuth) router.replace('/');
   }, [user, loading, inAuth, router]);
 
-  return <>{children}</>;
+  const canShowRoute = !loading && (user ? !inAuth : inAuth);
+
+  return (
+    <View
+      style={styles.root}
+      onLayout={() => void SplashScreen.hideAsync().catch(() => {})}
+    >
+      <AppTabs
+        loadingScreen={canShowRoute ? null : <AppSplash />}
+        hideTabBar={!canShowRoute || inAuth}
+      />
+    </View>
+  );
 }
 
 export default function TabLayout() {
@@ -63,10 +76,7 @@ export default function TabLayout() {
           <RecipesProvider>
             <SavedRecipesProvider>
               <ScanHistoryProvider>
-                <AuthGate>
-                  <AnimatedSplashOverlay />
-                  <AppTabs />
-                </AuthGate>
+                <AuthGate />
               </ScanHistoryProvider>
             </SavedRecipesProvider>
           </RecipesProvider>
@@ -75,3 +85,7 @@ export default function TabLayout() {
     </ThemeProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+});

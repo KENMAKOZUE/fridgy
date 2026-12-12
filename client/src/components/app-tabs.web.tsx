@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   TabList,
   TabListProps,
@@ -15,12 +16,18 @@ import { ThemedView } from "./themed-view";
 
 import { Colors, MaxContentWidth, Spacing } from "@/constants/theme";
 
-export default function AppTabs() {
+export default function AppTabs({
+  loadingScreen,
+  hideTabBar,
+}: {
+  loadingScreen: ReactNode;
+  hideTabBar: boolean;
+}) {
   return (
     <Tabs>
-      <TabSlot style={{ height: "100%" }} />
+      {loadingScreen ?? <TabSlot style={{ height: "100%" }} />}
       <TabList asChild>
-        <CustomTabList>
+        <CustomTabList hideTabBar={hideTabBar}>
           <TabTrigger name="home" href="/" asChild>
             <TabButton>Главная</TabButton>
           </TabTrigger>
@@ -76,12 +83,12 @@ export function TabButton({
   );
 }
 
-export function CustomTabList(props: TabListProps) {
+export function CustomTabList({ hideTabBar, ...props }: TabListProps & { hideTabBar?: boolean }) {
   const scheme = useColorScheme();
   const colors = Colors[scheme === "dark" ? "dark" : "light"];
 
   return (
-    <View {...props} style={styles.tabListContainer}>
+    <View {...props} style={[styles.tabListContainer, hideTabBar && styles.hidden]}>
       <ThemedView type="backgroundElement" style={styles.innerContainer}>
         <ThemedText type="smallBold" style={styles.brandText}>
           Expo Starter
@@ -105,6 +112,7 @@ export function CustomTabList(props: TabListProps) {
 }
 
 const styles = StyleSheet.create({
+  hidden: { display: "none" },
   tabListContainer: {
     position: "absolute",
     width: "100%",
