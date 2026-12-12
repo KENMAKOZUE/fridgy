@@ -29,6 +29,13 @@ export default function RecipeResultsScreen() {
   const { recordScan } = useScanHistory();
   // null — пользователь ещё не менял список, показываем распознанный
   const [editedIngredients, setEditedIngredients] = useState<string[] | null>(null);
+  const [activeFilters, setActiveFilters] = useState<string[]>([]);
+
+  const filters = [
+    { id: 'quick', label: 'До 30 мин' },
+    { id: 'easy', label: 'Лёгкие' },
+    { id: 'no-shopping', label: 'Без покупок' },
+  ];
   const [fontsLoaded] = useFonts({ Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold });
 
   // Кэш по uri: возврат на экран не отправляет фото повторно
@@ -45,6 +52,24 @@ export default function RecipeResultsScreen() {
   });
 
   const result = regenerate.data ?? imageQuery.data;
+  const filteredRecipes = result?.recipes.filter((recipe) => {
+  if (activeFilters.includes('quick') && recipe.time_minutes > 30) {
+    return false;
+  }
+
+  if (activeFilters.includes('easy') && recipe.difficulty !== 'easy') {
+    return false;
+  }
+
+  if (
+    activeFilters.includes('no-shopping') &&
+    recipe.missing_ingredients.length > 0
+  ) {
+    return false;
+  }
+
+  return true;
+}) ?? [];
   const ingredients =
     editedIngredients ?? imageQuery.data?.ingredients.map((item) => item.name) ?? [];
 
@@ -113,7 +138,17 @@ export default function RecipeResultsScreen() {
         />
       );
     }
-    return result.recipes.map((recipe) => (
+
+    if (filteredRecipes.length === 0) {
+      return (
+        <StateView
+          icon="search-outline"
+          title="Ничего не найдено"
+          text="Попробуйте отключить некоторые фильтры."
+        />
+      );
+    }
+    return filteredRecipes.map((recipe) => (
       <RecipeCard
         key={recipe.id}
         recipe={recipe}
@@ -202,6 +237,61 @@ export default function RecipeResultsScreen() {
         <Text style={[styles.sectionTitle, styles.recipesTitle, { color: theme.textPrimary }]}>
           Рецепты
         </Text>
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/profile/nutrition-settings')}
+          style={[
+            styles.nutritionBanner,
+            { backgroundColor: theme.backgroundElement, borderColor: theme.accent },,
+          ]}
+        >
+          <Ionicons name="nutrition-outline" size={22} color={theme.accent} />
+          <View style={styles.nutritionTextContainer}>
+            <Text style={[styles.nutritionTitle, { color: theme.textPrimary }]}>
+              Настройте питание
+            </Text>
+            <Text style={[styles.nutritionDescription, { color: theme.textMuted }]}>
+              Укажите диету и аллергены, чтобы учитывать их при подборе рецептов.
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={theme.accent} />
+        </Pressable>
+
+<View style={styles.filters}>
+          {filters.map((filter) => {
+            const selected = activeFilters.includes(filter.id);
+
+            return (
+              <Pressable
+                key={filter.id}
+                onPress={() =>
+                  setActiveFilters((current) =>
+                    selected
+                      ? current.filter((id) => id !== filter.id)
+                      : [...current, filter.id],
+                  )
+                }
+                style={[
+                  styles.filterButton,
+                  {
+                    backgroundColor: selected ? theme.accent : theme.background,
+                    borderColor: theme.accent,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    color: selected ? '#FFFFFF' : theme.accent,
+                    fontFamily: 'Manrope_500Medium',
+                  }}
+                >
+                  {filter.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
         {renderRecipes()}
       </>
     );
@@ -271,4 +361,36 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.6,
   },
+  filters: {
+  flexDirection: 'row',
+  flexWrap: 'wrap',
+  gap: 8,
+},
+  filterButton: {
+  paddingHorizontal: 14,
+  paddingVertical: 9,
+  borderRadius: 20,
+  borderWidth: 1,
+},
+nutritionBanner: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 10,
+  padding: 14,
+  borderRadius: 14,
+  borderWidth: 1,
+},
+nutritionTextContainer: {
+  flex: 1,
+  gap: 3,
+},
+nutritionTitle: {
+  fontFamily: 'Manrope_600SemiBold',
+  fontSize: 14,
+},
+nutritionDescription: {
+  fontFamily: 'Manrope_400Regular',
+  fontSize: 12,
+  lineHeight: 17,
+},
 });
