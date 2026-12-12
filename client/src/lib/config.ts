@@ -17,3 +17,7 @@ export const RECIPES_LANGUAGE = 'ru' as const;
 
 // Распознавание фото занимает до ~30 с, сервер ждёт OpenAI не дольше 50 с
 export const RECIPES_TIMEOUT_MS = 60_000;
+
+// Поэтапное получение продуктов и рецептов (сначала продукты, потом рецепты).
+// Включается после реализации B3 Part 2
+export const RECIPES_INGREDIENTS_FIRST = false;

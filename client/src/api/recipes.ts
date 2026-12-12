@@ -28,7 +28,7 @@ export const recipesApi = {
     try {
       const form = new FormData();
       if (Platform.OS === 'web') {
-        const blob = await (await fetch(jpegUri)).blob();
+        const blob = await (await fetch(jpegUri, { signal })).blob();
         form.append('image', blob, 'photo.jpg');
       } else {
         // Глобальный fetch в Expo не принимает { uri, name, type } из React Native,

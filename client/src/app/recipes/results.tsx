@@ -5,31 +5,37 @@ import {
   Manrope_500Medium,
   Manrope_600SemiBold,
 } from '@expo-google-fonts/manrope';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { ApiError, TIMEOUT_STATUS } from '@/api/client';
 import { recipesApi, recipesErrorMessage } from '@/api/recipes';
 import type { Recipe } from '@/api/recipes.types';
 import { IngredientChips } from '@/components/recipes/ingredient-chips';
 import { OfflineBanner } from '@/components/recipes/offline-banner';
 import { RecipeCard } from '@/components/recipes/recipe-card';
-import { ResultsSkeleton } from '@/components/recipes/skeleton';
+import { LoadingProgress, ResultsSkeleton } from '@/components/recipes/skeleton';
 import { StateView } from '@/components/recipes/state-view';
 import { useRecipes } from '@/context/recipes-context';
 import { useScanHistory } from '@/context/scan-history-context';
 import { useGuardedRouter } from '@/hooks/use-guarded-router';
 import { useTheme } from '@/hooks/use-theme';
-import { RECIPES_LANGUAGE } from '@/lib/config';
+import { RECIPES_INGREDIENTS_FIRST, RECIPES_LANGUAGE } from '@/lib/config';
 
 // Продукты и рецепты одного скана — из истории или из ответа сервера
 type ScanData = { ingredients: string[]; recipes: Recipe[]; message?: string };
+
+function isTimeoutError(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === TIMEOUT_STATUS || error.status === 504);
+}
 
 export default function RecipeResultsScreen() {
   const theme = useTheme();
   const router = useRouter();
   const guardedRouter = useGuardedRouter();
+  const queryClient = useQueryClient();
   const { uri } = useLocalSearchParams<{ uri?: string }>();
   const { setRecipes, getDraft, setDraft } = useRecipes();
   const { loaded: historyLoaded, recordScan, findByKey } = useScanHistory();
@@ -39,6 +45,9 @@ export default function RecipeResultsScreen() {
     () => (uri ? getDraft(uri) ?? null : null)
   );
   const [fontsLoaded] = useFonts({ Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold });
+  // Сколько секунд ждём ответа AI: по нему переключаются этапы прогресса
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [isCancelling, setIsCancelling] = useState(false);
 
   const setEditedIngredients = useCallback(
     (next: string[] | null) => {
@@ -54,12 +63,39 @@ export default function RecipeResultsScreen() {
 
   // Кэш по uri: возврат на экран не отправляет фото повторно.
   // Ждём загрузки истории, чтобы не отправить фото, которое уже было распознано
+  const imageQueryKey = ['recipes', 'from-image', uri, RECIPES_LANGUAGE];
   const imageQuery = useQuery({
-    queryKey: ['recipes', 'from-image', uri, RECIPES_LANGUAGE],
+    queryKey: imageQueryKey,
     queryFn: ({ signal }) => recipesApi.fromImage(uri!, RECIPES_LANGUAGE, signal),
-    enabled: Boolean(uri) && historyLoaded && !stored,
+    enabled: Boolean(uri) && historyLoaded && !stored && !isCancelling,
     staleTime: Infinity,
+    // Без автоповтора: на экране есть таймер и кнопка «Повторить», второй запрос ждал бы ещё минуту
+    retry: false,
   });
+
+  const fetchingImage = Boolean(uri) && !isCancelling && imageQuery.fetchStatus === 'fetching';
+
+  // Таймер ожидания ответа AI; сбрасывается, когда запрос закончился или отменён
+  useEffect(() => {
+    if (!fetchingImage) return;
+    const startedAt = Date.now();
+    const timer = setInterval(() => {
+      setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000));
+    }, 250);
+    return () => {
+      clearInterval(timer);
+      setElapsedSeconds(0);
+    };
+  }, [fetchingImage]);
+
+  // Отмена прерывает загрузку фото (signal уходит в fetch) и возвращает на превью
+  const cancelImageRequest = async () => {
+    if (isCancelling) return;
+    setIsCancelling(true);
+    await queryClient.cancelQueries({ queryKey: imageQueryKey, exact: true });
+    if (router.canGoBack()) router.back();
+    else router.navigate('/');
+  };
 
   const regenerate = useMutation({
     mutationFn: (ingredients: string[]) =>
@@ -116,6 +152,13 @@ export default function RecipeResultsScreen() {
 
   const goToScan = () => router.navigate('/');
 
+  // Повторная отправка фото: правки списка продуктов относились к старому ответу
+  const retryImageRequest = () => {
+    setEditedIngredients(null);
+    regenerate.reset();
+    void imageQuery.refetch();
+  };
+
   const renderRecipes = () => {
     if (regenerate.isPending) {
       return regenerate.isPaused ? (
@@ -132,12 +175,17 @@ export default function RecipeResultsScreen() {
       );
     }
     if (regenerate.isError) {
+      const timeout = isTimeoutError(regenerate.error);
       return (
         <StateView
           tone="error"
-          icon="alert-circle-outline"
-          title="Не удалось подобрать рецепты"
-          text={recipesErrorMessage(regenerate.error)}
+          icon={timeout ? 'time-outline' : 'alert-circle-outline'}
+          title={timeout ? 'Превышено время ожидания' : 'Не удалось подобрать рецепты'}
+          text={
+            timeout
+              ? 'Сервер слишком долго подбирал рецепты. Попробуйте ещё раз.'
+              : recipesErrorMessage(regenerate.error)
+          }
           actionLabel="Повторить"
           onAction={() => regenerate.mutate(regenerate.variables ?? ingredients)}
         />
@@ -183,30 +231,53 @@ export default function RecipeResultsScreen() {
         </>
       );
     }
-    if (!scan && imageQuery.isPending) {
+    if (isCancelling) {
+      return <LoadingLabel text="Отменяем запрос..." />;
+    }
+    // isFetching — повторная отправка после ошибки тоже показывает прогресс, а не старую ошибку
+    if (!scan && (imageQuery.isPending || imageQuery.isFetching)) {
       // Без сети запрос стоит на паузе и уйдёт сам, когда сеть появится
-      return imageQuery.fetchStatus === 'paused' ? (
-        <StateView
-          icon="cloud-offline-outline"
-          title="Нет подключения к интернету"
-          text="Распознаем фото, как только сеть появится"
-        />
-      ) : (
+      if (imageQuery.fetchStatus === 'paused') {
+        return (
+          <StateView
+            icon="cloud-offline-outline"
+            title="Нет подключения к интернету"
+            text="Распознаем фото, как только сеть появится"
+            actionLabel="Отменить"
+            onAction={cancelImageRequest}
+          />
+        );
+      }
+      return (
         <>
-          <LoadingLabel text="Анализируем фото..." />
-          <ResultsSkeleton />
+          <LoadingProgress elapsedSeconds={elapsedSeconds} onCancel={cancelImageRequest} />
+          {/* Задел под B3 Part 2: продукты приходят раньше рецептов */}
+          {RECIPES_INGREDIENTS_FIRST && imageQuery.data ? (
+            <>
+              <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>Продукты</Text>
+              <IngredientChips ingredients={ingredients} onChange={setEditedIngredients} disabled />
+              <ResultsSkeleton withChips={false} />
+            </>
+          ) : (
+            <ResultsSkeleton />
+          )}
         </>
       );
     }
     if (!scan && imageQuery.isError) {
+      const timeout = isTimeoutError(imageQuery.error);
       return (
         <StateView
           tone="error"
-          icon="alert-circle-outline"
-          title="Не удалось распознать фото"
-          text={recipesErrorMessage(imageQuery.error)}
+          icon={timeout ? 'time-outline' : 'alert-circle-outline'}
+          title={timeout ? 'Превышено время ожидания' : 'Не удалось распознать фото'}
+          text={
+            timeout
+              ? 'Обработка фотографии заняла слишком много времени. Попробуйте ещё раз.'
+              : recipesErrorMessage(imageQuery.error)
+          }
           actionLabel="Повторить"
-          onAction={() => imageQuery.refetch()}
+          onAction={retryImageRequest}
         />
       );
     }
