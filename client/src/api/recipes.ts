@@ -48,10 +48,21 @@ export const recipesApi = {
     }
   },
 
-  fromIngredients(ingredients: string[], language: Language, signal?: AbortSignal) {
+  // excludeTitles — уже показанные рецепты для «Другие варианты»: сервер (задача B3, часть 3)
+  // не должен их повторять. Пустой список не отправляем, чтобы обычный запрос не менялся
+  fromIngredients(
+    ingredients: string[],
+    language: Language,
+    options: { excludeTitles?: string[]; signal?: AbortSignal } = {}
+  ) {
+    const { excludeTitles, signal } = options;
     return request<RecipesResponse>('/recipes/from-ingredients', {
       method: 'POST',
-      body: { ingredients, language },
+      body: {
+        ingredients,
+        language,
+        ...(excludeTitles?.length ? { exclude_titles: excludeTitles } : {}),
+      },
       signal,
       timeoutMs: RECIPES_TIMEOUT_MS,
     });

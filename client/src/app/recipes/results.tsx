@@ -22,9 +22,22 @@ import { useScanHistory } from '@/context/scan-history-context';
 import { useGuardedRouter } from '@/hooks/use-guarded-router';
 import { useTheme } from '@/hooks/use-theme';
 import { RECIPES_LANGUAGE } from '@/lib/config';
+import {
+  compareKey,
+  mergeTitles,
+  normalizeList,
+  sameIngredients,
+  uncertainKeys,
+} from '@/lib/ingredients';
 
 // Продукты и рецепты одного скана — из истории или из ответа сервера
 type ScanData = { ingredients: string[]; recipes: Recipe[]; message?: string };
+
+type RegenerateVariables = {
+  ingredients: string[];
+  // Есть только у «Другие варианты»: рецепты, которые пользователь уже видел
+  excludeTitles?: string[];
+};
 
 export default function RecipeResultsScreen() {
   const theme = useTheme();
@@ -38,6 +51,10 @@ export default function RecipeResultsScreen() {
   const [editedIngredients, setEditedIngredientsState] = useState<string[] | null>(
     () => (uri ? getDraft(uri) ?? null : null)
   );
+  // Сомнительные продукты, которые пользователь подтвердил нажатием (ключи compareKey)
+  const [confirmed, setConfirmed] = useState<Set<string>>(() => new Set());
+  // Названия рецептов, уже показанные для текущего списка (null — только из скана)
+  const [seenTitles, setSeenTitles] = useState<string[] | null>(null);
   const [fontsLoaded] = useFonts({ Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold });
 
   const setEditedIngredients = useCallback(
@@ -62,8 +79,13 @@ export default function RecipeResultsScreen() {
   });
 
   const regenerate = useMutation({
-    mutationFn: (ingredients: string[]) =>
-      recipesApi.fromIngredients(ingredients, RECIPES_LANGUAGE),
+    mutationFn: ({ ingredients, excludeTitles }: RegenerateVariables) =>
+      recipesApi.fromIngredients(ingredients, RECIPES_LANGUAGE, { excludeTitles }),
+    onSuccess: (data, { excludeTitles }) => {
+      const titles = data.recipes.map((recipe) => recipe.title);
+      // «Другие варианты» копят показанное, новый список продуктов начинает заново
+      setSeenTitles(mergeTitles(excludeTitles ?? [], titles));
+    },
   });
 
   // Единый вид скана: из истории (там последняя версия после «Обновить рецепты»)
@@ -80,7 +102,42 @@ export default function RecipeResultsScreen() {
   }, [stored, imageQuery.data]);
 
   const result = regenerate.data ?? scan;
-  const ingredients = editedIngredients ?? scan?.ingredients ?? [];
+  // Ответ AI или история могут не пройти лимиты сервера (повторы, > 60 символов, > 30 штук)
+  const scanIngredients = useMemo(() => normalizeList(scan?.ingredients ?? []), [scan]);
+  const ingredients = editedIngredients ?? scanIngredients;
+
+  // Уверенность AI есть только в свежем ответе сервера, в истории её нет.
+  // После «Обновить рецепты» список считается проверенным (сервер тоже ставит ему уверенность 1)
+  const recognized = imageQuery.data?.ingredients;
+  const uncertain = useMemo(() => {
+    if (!recognized) return new Set<string>();
+    const recognizedList = recognized.map((item) => item.name);
+    const listWasSent =
+      regenerate.isSuccess ||
+      (stored !== undefined && !sameIngredients(stored.ingredients, recognizedList));
+    if (listWasSent) return new Set<string>();
+    const keys = uncertainKeys(recognized);
+    for (const key of confirmed) keys.delete(key);
+    return keys;
+  }, [recognized, regenerate.isSuccess, stored, confirmed]);
+
+  // Подсказки при вводе: всё, что AI нашёл на фото, плюс последний сохранённый список
+  const recognizedNames = useMemo(
+    () => normalizeList([...(recognized?.map((item) => item.name) ?? []), ...scanIngredients]),
+    [recognized, scanIngredients]
+  );
+
+  // Список, по которому подобраны рецепты на экране: последний успешный запрос или скан
+  const basisIngredients = regenerate.isSuccess
+    ? regenerate.variables.ingredients
+    : scanIngredients;
+  const listChanged = !sameIngredients(ingredients, basisIngredients);
+  const shownTitles = seenTitles ?? scan?.recipes.map((recipe) => recipe.title) ?? [];
+
+  const confirmIngredient = useCallback(
+    (name: string) => setConfirmed((prev) => new Set(prev).add(compareKey(name))),
+    []
+  );
 
   useEffect(() => {
     if (result) setRecipes(result.recipes);
@@ -103,7 +160,7 @@ export default function RecipeResultsScreen() {
   // «Обновить рецепты» обновляет ту же запись; черновик больше не нужен — он стал записью
   useEffect(() => {
     if (!uri || !regenerate.data || !regenerate.variables) return;
-    recordScan(uri, regenerate.variables, regenerate.data.recipes);
+    recordScan(uri, regenerate.variables.ingredients, regenerate.data.recipes);
     setDraft(uri, null);
   }, [uri, regenerate.data, regenerate.variables, recordScan, setDraft]);
 
@@ -139,7 +196,7 @@ export default function RecipeResultsScreen() {
           title="Не удалось подобрать рецепты"
           text={recipesErrorMessage(regenerate.error)}
           actionLabel="Повторить"
-          onAction={() => regenerate.mutate(regenerate.variables ?? ingredients)}
+          onAction={() => regenerate.mutate(regenerate.variables ?? { ingredients })}
         />
       );
     }
@@ -222,20 +279,35 @@ export default function RecipeResultsScreen() {
       );
     }
 
-    const canRegenerate = ingredients.length > 0 && !regenerate.isPending;
+    // Список изменился → «Обновить рецепты». Не изменился → «Другие варианты»
+    // с уже показанными названиями, чтобы сервер их не повторял
+    const isEmpty = ingredients.length === 0;
+    const hasShownRecipes = (result?.recipes.length ?? 0) > 0;
+    const canRegenerate =
+      !regenerate.isPending && !isEmpty && (listChanged || hasShownRecipes);
+    const regenerateLabel = listChanged ? 'Обновить рецепты' : 'Другие варианты';
+    const onRegenerate = () =>
+      regenerate.mutate(
+        listChanged ? { ingredients } : { ingredients, excludeTitles: shownTitles }
+      );
+
     return (
       <>
         <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>Продукты</Text>
         <IngredientChips
           ingredients={ingredients}
           onChange={setEditedIngredients}
+          uncertain={uncertain}
+          onConfirm={confirmIngredient}
+          recognizedNames={recognizedNames}
           disabled={regenerate.isPending}
         />
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={regenerateLabel}
           accessibilityState={{ disabled: !canRegenerate, busy: regenerate.isPending }}
           disabled={!canRegenerate}
-          onPress={() => regenerate.mutate(ingredients)}
+          onPress={onRegenerate}
           style={({ pressed }) => [
             styles.regenerate,
             { borderColor: theme.accent },
@@ -245,10 +317,19 @@ export default function RecipeResultsScreen() {
           {regenerate.isPending ? (
             <ActivityIndicator color={theme.accent} />
           ) : (
-            <Ionicons name="refresh" size={19} color={theme.accent} />
+            <Ionicons
+              name={listChanged ? 'refresh' : 'shuffle'}
+              size={19}
+              color={theme.accent}
+            />
           )}
-          <Text style={[styles.regenerateLabel, { color: theme.accent }]}>Обновить рецепты</Text>
+          <Text style={[styles.regenerateLabel, { color: theme.accent }]}>{regenerateLabel}</Text>
         </Pressable>
+        {isEmpty ? (
+          <Text style={[styles.regenerateHint, { color: theme.textMuted }]}>
+            Добавьте хотя бы один продукт, чтобы подобрать рецепты
+          </Text>
+        ) : null}
 
         <Text style={[styles.sectionTitle, styles.recipesTitle, { color: theme.textPrimary }]}>
           Рецепты
@@ -308,6 +389,12 @@ const styles = StyleSheet.create({
   regenerateLabel: {
     fontFamily: 'Manrope_600SemiBold',
     fontSize: 15,
+  },
+  regenerateHint: {
+    fontFamily: 'Manrope_400Regular',
+    fontSize: 13,
+    marginTop: -6,
+    textAlign: 'center',
   },
   loading: {
     flexDirection: 'row',
