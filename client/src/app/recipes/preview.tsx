@@ -5,8 +5,7 @@ import {
   Manrope_500Medium,
   Manrope_600SemiBold,
 } from '@expo-google-fonts/manrope';
-import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import { useEffect } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { StateView } from '@/components/recipes/state-view';
@@ -15,21 +14,14 @@ import { useTheme } from '@/hooks/use-theme';
 export default function RecipePreviewScreen() {
   const theme = useTheme();
   const router = useRouter();
-  const navigation = useNavigation();
-  const { uri } = useLocalSearchParams<{ uri?: string }>();
-  const [fontsLoaded] = useFonts({ Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold });
 
-  // Новое фото начинает сценарий заново: убираем из стека экраны прошлого фото,
-  // чтобы «назад» не уводил к старым результатам
-  useEffect(() => {
-    const state = navigation.getState();
-    if (state && state.index > 0) {
-      navigation.reset({
-        index: 0,
-        routes: [state.routes[state.index]],
-      } as Parameters<typeof navigation.reset>[0]);
-    }
-  }, [navigation, uri]);
+  const { uri } = useLocalSearchParams<{ uri?: string }>();
+
+  const [fontsLoaded] = useFonts({
+    Manrope_400Regular,
+    Manrope_500Medium,
+    Manrope_600SemiBold,
+  });
 
   if (!fontsLoaded) return null;
 
@@ -46,11 +38,25 @@ export default function RecipePreviewScreen() {
     );
   }
 
+  const findRecipes = () => {
+    router.push({
+      pathname: '/recipes/results',
+      params: { uri },
+    });
+  };
+
+  const chooseAnotherPhoto = () => {
+    router.navigate('/');
+  };
+
   return (
     <View style={styles.container}>
       <Image
         source={{ uri }}
-        style={[styles.photo, { backgroundColor: theme.skeleton }]}
+        style={[
+          styles.photo,
+          { backgroundColor: theme.skeleton },
+        ]}
         resizeMode="cover"
         accessibilityLabel="Выбранное фото"
       />
@@ -58,29 +64,49 @@ export default function RecipePreviewScreen() {
       <View style={styles.actions}>
         <Pressable
           accessibilityRole="button"
-          onPress={() => router.push({ pathname: '/recipes/results', params: { uri } })}
+          onPress={findRecipes}
           style={({ pressed }) => [
             styles.action,
             { backgroundColor: theme.accent },
             pressed && styles.pressed,
           ]}
         >
-          <Ionicons name="sparkles-outline" size={20} color="#FFFFFF" />
-          <Text style={styles.primaryLabel}>Найти рецепты</Text>
+          <Ionicons
+            name="sparkles-outline"
+            size={20}
+            color="#FFFFFF"
+          />
+
+          <Text style={styles.primaryLabel}>
+            Найти рецепты
+          </Text>
         </Pressable>
 
         <Pressable
           accessibilityRole="button"
-          onPress={() => router.navigate('/')}
+          onPress={chooseAnotherPhoto}
           style={({ pressed }) => [
             styles.action,
             styles.secondary,
-            { backgroundColor: theme.card, borderColor: theme.cardBorder },
+            {
+              backgroundColor: theme.card,
+              borderColor: theme.cardBorder,
+            },
             pressed && styles.pressed,
           ]}
         >
-          <Ionicons name="camera-outline" size={20} color={theme.textPrimary} />
-          <Text style={[styles.secondaryLabel, { color: theme.textPrimary }]}>
+          <Ionicons
+            name="camera-outline"
+            size={20}
+            color={theme.textPrimary}
+          />
+
+          <Text
+            style={[
+              styles.secondaryLabel,
+              { color: theme.textPrimary },
+            ]}
+          >
             Выбрать другое фото
           </Text>
         </Pressable>
@@ -94,17 +120,19 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 20,
     paddingTop: 8,
-    // Над плавающим таб-баром (66 высотой, 12 от низа)
     paddingBottom: 96,
   },
+
   photo: {
     flex: 1,
     borderRadius: 26,
   },
+
   actions: {
     marginTop: 20,
     gap: 12,
   },
+
   action: {
     height: 56,
     borderRadius: 16,
@@ -113,20 +141,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 9,
   },
+
   secondary: {
     borderWidth: 1,
   },
+
   primaryLabel: {
     fontFamily: 'Manrope_600SemiBold',
     fontSize: 15,
     lineHeight: 20,
     color: '#FFFFFF',
   },
+
   secondaryLabel: {
     fontFamily: 'Manrope_500Medium',
     fontSize: 15,
     lineHeight: 20,
   },
+
   pressed: {
     opacity: 0.7,
   },

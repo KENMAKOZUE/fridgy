@@ -14,78 +14,158 @@ type RequestOptions = {
   method?: 'GET' | 'POST';
   body?: unknown;
   auth?: boolean;
-  /** Явный токен (например, сразу после логина, пока он ещё не сохранён). */
   token?: string;
-  /** Отмена запроса снаружи, например signal из TanStack Query. */
   signal?: AbortSignal;
-  /** Через сколько мс прервать запрос с ошибкой 408. */
   timeoutMs?: number;
 };
 
-// Статус ApiError, когда запрос не уложился в timeoutMs
 export const TIMEOUT_STATUS = 408;
 
-// Достаёт читаемое сообщение из ответа NestJS ({ message: string | string[], errors?: [...] })
-function extractMessage(data: unknown, fallback: string): string {
+function createAbortError(): Error {
+  const error = new Error('Запрос отменён');
+  error.name = 'AbortError';
+  return error;
+}
+
+function extractMessage(
+  data: unknown,
+  fallback: string
+): string {
   if (data && typeof data === 'object') {
-    const d = data as { message?: unknown; errors?: { message?: string }[] };
+    const d = data as {
+      message?: unknown;
+      errors?: { message?: string }[];
+    };
+
     if (Array.isArray(d.errors) && d.errors[0]?.message) {
       return d.errors[0].message;
     }
-    if (typeof d.message === 'string') return d.message;
-    if (Array.isArray(d.message) && typeof d.message[0] === 'string') {
+
+    if (typeof d.message === 'string') {
+      return d.message;
+    }
+
+    if (
+      Array.isArray(d.message) &&
+      typeof d.message[0] === 'string'
+    ) {
       return d.message[0];
-}[]
+    }
   }
+
   return fallback;
 }
 
 export async function request<T>(
   path: string,
-  { method = 'GET', body, auth = false, token, signal, timeoutMs }: RequestOptions = {},
+  {
+    method = 'GET',
+    body,
+    auth = false,
+    token,
+    signal,
+    timeoutMs,
+  }: RequestOptions = {}
 ): Promise<T> {
-  // FormData отправляем как есть: fetch сам выставит multipart/form-data с boundary
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
+
   const isForm = body instanceof FormData;
-  const headers: Record<string, string> = isForm ? {} : { 'Content-Type': 'application/json' };
+
+  const headers: Record<string, string> = isForm
+    ? {}
+    : { 'Content-Type': 'application/json' };
 
   if (auth || token) {
     const accessToken = token ?? (await getAccessToken());
-    if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+
+    if (accessToken) {
+      headers.Authorization = `Bearer ${accessToken}`;
+    }
+  }
+
+  if (signal?.aborted) {
+    throw createAbortError();
   }
 
   const controller = new AbortController();
+
   let timedOut = false;
+  let cancelled = false;
+
+  const abort = () => {
+    cancelled = true;
+    controller.abort();
+  };
+
+  signal?.addEventListener('abort', abort, { once: true });
+
+  if (signal?.aborted) {
+    abort();
+  }
+
   const timer = timeoutMs
     ? setTimeout(() => {
         timedOut = true;
         controller.abort();
       }, timeoutMs)
     : undefined;
-  const abort = () => controller.abort();
-  signal?.addEventListener('abort', abort);
 
   let response: Response;
   let text: string;
+
   try {
+    if (controller.signal.aborted) {
+      throw createAbortError();
+    }
+
     response = await fetch(`${API_URL}${path}`, {
       method,
       headers,
-      body: isForm ? body : body === undefined ? undefined : JSON.stringify(body),
+      body: isForm
+        ? body
+        : body === undefined
+          ? undefined
+          : JSON.stringify(body),
       signal: controller.signal,
     });
+
     text = await response.text();
-  } catch (error) {
-    if (__DEV__) console.warn(`fetch ${method} ${API_URL}${path} failed:`, error);
-    if (timedOut) {
-      throw new ApiError('Сервер не ответил вовремя. Попробуйте ещё раз', TIMEOUT_STATUS);
+
+    if (controller.signal.aborted) {
+      throw createAbortError();
     }
-    throw new ApiError('Не удалось подключиться к серверу', 0);
+  } catch (error) {
+    if (cancelled || signal?.aborted) {
+      throw createAbortError();
+    }
+
+    if (timedOut) {
+      throw new ApiError(
+        'Сервер не ответил вовремя. Попробуйте ещё раз',
+        TIMEOUT_STATUS
+      );
+    }
+
+    if (__DEV__) {
+      console.warn(
+        `fetch ${method} ${API_URL}${path} failed:`,
+        error
+      );
+    }
+
+    throw new ApiError(
+      'Не удалось подключиться к серверу',
+      0
+    );
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', abort);
   }
 
   let data: unknown = null;
+
   try {
     data = text ? JSON.parse(text) : null;
   } catch {
@@ -95,7 +175,7 @@ export async function request<T>(
   if (!response.ok) {
     throw new ApiError(
       extractMessage(data, 'Что-то пошло не так'),
-      response.status,
+      response.status
     );
   }
 
